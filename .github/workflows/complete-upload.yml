@@ -1,0 +1,24 @@
+name: Complete project upload
+on:
+  push:
+    paths:
+      - '.upload/**'
+permissions:
+  contents: write
+jobs:
+  assemble:
+    if: github.repository == 'xiaofengG0805/music-visualization'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore full soundfont and verify integrity
+        shell: bash
+        run: |
+          cat .upload/MS-Basic.sf3.part-* > public/soundfonts/MS-Basic.sf3
+          echo "5ea2375e8bd7d8e71def1036978c1621e85b66934169b6a2744b27b9b3c2d99c  public/soundfonts/MS-Basic.sf3" | sha256sum -c -
+          git add public/soundfonts/MS-Basic.sf3
+          git rm -r .upload
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Complete upload: restore verified bundled soundfont"
+          git push origin HEAD:main
