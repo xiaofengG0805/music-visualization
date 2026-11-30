@@ -444,7 +444,7 @@ export default function App() {
       timeRef.current = after;
       if (!audioRef.current && !synthRef.current?.hasSequencer)
         for (const event of current.events)
-          if (event.time > before && event.time <= after) tone(event.pitch, event.velocity, event.duration);
+          if (!event.visualOnly && event.time > before && event.time <= after) tone(event.pitch, event.velocity, event.duration);
       if (now - lastUiUpdate.current > 55) {
         setTime(after);
         lastUiUpdate.current = now;
@@ -493,7 +493,7 @@ export default function App() {
       setPlaying(true);
       if (!audioRef.current && !ensemble)
         project.events
-          .filter(event => Math.abs(event.time - timeRef.current) < .02)
+          .filter(event => !event.visualOnly && Math.abs(event.time - timeRef.current) < .02)
           .forEach(event => tone(event.pitch, event.velocity, event.duration));
       setError('');
     } catch (cause) {
@@ -684,8 +684,8 @@ export default function App() {
         ? ` · 已合并 ${result.duplicateMidiCount} 个同音同时重复起音`
         : '';
       setStatus(
-        result.unmatched
-          ? `声部映射 ${result.pianoMatchedCount || 0}/${result.midiCount} · ${result.unmatched} 音未匹配${duplicateHint}`
+        (result.unmatched || (result.scoreCount ?? 0) > (result.scoreMatchedCount ?? 0))
+          ? `声部映射 ${result.pianoMatchedCount || 0}/${result.midiCount} · MIDI ${result.unmatched} 音未匹配 · 谱面 ${(result.scoreCount ?? 0) - (result.scoreMatchedCount ?? 0)} 音未匹配${duplicateHint}`
           : `声部映射完成 · 全曲已就绪${duplicateHint}`
       );
       setDropNotice(previous => previous ? {...previous, message: previous.message.replace('正在生成动画', '动画已就绪')} : null);
@@ -774,8 +774,9 @@ export default function App() {
 
   const duration = project?.duration || 0;
   const resolutionLabel = settings.outputResolution === '1080p' ? '1080p' : settings.outputResolution === 'preview' ? '随窗口' : '4K';
-  const matched = project?.events.length || 0;
-  const percent = project?.midiCount ? Math.round((matched / project.midiCount) * 100) : 0;
+  const matched = project?.scoreMatchedCount ?? project?.events.length ?? 0;
+  const scoreCount = project?.scoreCount ?? project?.midiCount ?? 0;
+  const percent = scoreCount ? Math.round((matched / scoreCount) * 100) : 0;
   const greenScreen = settings.scorePresentation === 'green-screen';
   const transparentBackground = settings.scorePresentation === 'transparent';
   const transparentPaper = transparentBackground || greenScreen || settings.scorePresentation === 'forest-background';
@@ -1138,7 +1139,8 @@ export default function App() {
             {working && <ol className="generation-steps" aria-label="生成进度">
               {['读取', '排版', '匹配'].map((label, index) => <li key={label} className={index < generationStep ? 'is-done' : index === generationStep ? 'is-current' : ''} aria-current={index === generationStep ? 'step' : undefined}><span aria-hidden="true">{index < generationStep ? '✓' : index + 1}</span>{label}</li>)}
             </ol>}
-            {project && <p className="compact-match" role="status">{project.staffLabels?.length || 2} 行谱表 · {matched} / {project.midiCount} 音符 · {percent}% 匹配</p>}
+            {project && <p className="compact-match" role="status">{project.staffLabels?.length || 2} 行谱表 · {matched} / {scoreCount} 谱面音符 · {percent}% 匹配</p>}
+            {project?.staffCoverage?.map(coverage => <p className="compact-match" key={coverage.staff}>谱表 {coverage.staff} · {coverage.matched} / {coverage.total} 音符</p>)}
           </CollapsibleGroup>
 
           <CollapsibleGroup title="画面">

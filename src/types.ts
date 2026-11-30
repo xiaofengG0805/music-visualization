@@ -10,6 +10,8 @@ export type Activation = {
   y: number;
   system: number;
   kind: 'attack' | 'sustain';
+  /** A written landing sharing an existing audio onset, or a tie continuation. */
+  visualOnly?: boolean;
 };
 
 export type ScoreProject = {
@@ -21,6 +23,9 @@ export type ScoreProject = {
   duration: number;
   events: Activation[];
   midiCount: number;
+  scoreCount?: number;
+  scoreMatchedCount?: number;
+  staffCoverage?: Array<{staff: number; label: string; total: number; matched: number}>;
   unmatched: number;
   pageCount: number;
   sample: boolean;
