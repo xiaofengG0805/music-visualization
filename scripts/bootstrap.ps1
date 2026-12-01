@@ -4,7 +4,7 @@ Set-Location (Split-Path $PSScriptRoot -Parent)
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 function Test-Node($Exe) {
   if (-not $Exe) { return $false }
-  & $Exe -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>=24||(a===22&&b>=12)?0:1)' 2>$null
+  & $Exe -e 'const [a,b]=process.versions.node.split(/[.]/).map(Number);process.exit(a>=24||(a===22&&b>=12)?0:1)' 2>$null
   return ($LASTEXITCODE -eq 0)
 }
 try {
