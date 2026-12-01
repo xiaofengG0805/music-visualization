@@ -34,7 +34,8 @@ console.log(`Package integrity passed: ${manifest.files.length} files, clean fol
 if (!args.includes('--integrity-only')) {
   const launcher = join(root, process.platform === 'win32' ? '02_启动_Windows.cmd' : '01_启动_Mac.command');
   result = process.platform === 'win32'
-    ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `call "${launcher}" --check`], {cwd: root, env: process.env, stdio: 'inherit'})
+    ? spawnSync('powershell.exe', ['-NoProfile', '-Command', '& $env:PACKAGE_LAUNCHER --check; exit $LASTEXITCODE'],
+        {cwd: root, env: {...process.env, PACKAGE_LAUNCHER: launcher}, stdio: 'inherit'})
     : spawnSync(launcher, ['--check'], {cwd: root, env: process.env, stdio: 'inherit'});
   assert.equal(result.status, 0, 'Top-level launcher failed');
   if (!args.includes('--prepare-only')) {
