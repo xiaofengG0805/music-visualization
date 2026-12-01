@@ -30,6 +30,14 @@ for (const entry of manifest.files) {
 for (const name of ['node_modules', '.runtime', '.git']) {
   await assert.rejects(stat(join(root, 'app', name)), {code: 'ENOENT'});
 }
+for (const name of await readdir(join(root, '使用帮助'))) {
+  if (!name.endsWith('.md')) continue;
+  const text = await readFile(join(root, '使用帮助', name), 'utf8');
+  for (const match of text.matchAll(/\]\(([^)]+)\)/g)) {
+    if (/^(https?:\/\/|#)/.test(match[1])) continue;
+    await access(join(root, '使用帮助', match[1].split('#')[0]));
+  }
+}
 console.log(`Package integrity passed: ${manifest.files.length} files, clean folder layout and executable permissions.`);
 if (!args.includes('--integrity-only')) {
   const launcher = join(root, process.platform === 'win32' ? '02_启动_Windows.cmd' : '01_启动_Mac.command');

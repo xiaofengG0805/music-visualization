@@ -2,8 +2,8 @@
 
 **开始使用：先看 [5 步上手](使用说明.md)。功能调节见 [功能说明](功能说明.md)。** 本页介绍启动方法与故障处理。
 
-1. 在 GitHub 页面点击绿色 **Code → Download ZIP**，完整解压到一个普通文件夹。不要在压缩包里直接打开。
-2. **Mac：双击 `Start-Mac.command`。Windows：双击 `Start-Windows.cmd`。**
+1. 从 [GitHub 下载页](https://github.com/xiaofengG0805/music-visualization/releases/latest) 下载 **score-motion-workbench.zip**，完整解压。不要在压缩包里直接打开。
+2. **Mac：双击 `01_启动_Mac.command`。Windows：双击 `02_启动_Windows.cmd`。**
 3. 首次启动保持联网。启动器会自动准备运行环境、安装依赖，然后打开浏览器。通常等待几分钟，取决于网络速度。
 4. 看到工作台后，把乐谱（XML / MusicXML / MXL）和配套 MIDI 拖进预览区域。也可以上传演奏音频。
 
@@ -24,7 +24,7 @@
 
 **Mac 提示无法打开或没有权限？**
 
-先尝试右键启动器 → 打开。系统若仍阻止，请按 macOS 提示在「系统设置 → 隐私与安全性」允许本次打开。也可以在终端输入 `bash `（最后留一个空格），把项目里的 `scripts/bootstrap.sh` 拖进终端，再按回车。不要关闭系统整体安全保护。
+先尝试右键启动器 → 打开。系统若仍阻止，请按 macOS 提示在「系统设置 → 隐私与安全性」允许本次打开。也可以在终端输入 `bash `（最后留一个空格），把用户包里的 `app/scripts/bootstrap.sh` 拖进终端，再按回车。不要关闭系统整体安全保护。
 
 **首次启动下载失败？**
 
@@ -32,7 +32,7 @@
 
 **Windows 被组织策略禁止执行 PowerShell？**
 
-安装 Node.js 24，在项目文件夹打开终端运行 `npm start`。受管理的电脑需遵守所在组织的策略。
+安装 Node.js 24，在 `app` 文件夹打开终端运行 `npm start`。受管理的电脑需遵守所在组织的策略。
 
 **5173 端口被占用？**
 
@@ -42,7 +42,7 @@
 
 普通预览和普通视频录制不需要 FFmpeg。透明 MOV 需要额外安装 FFmpeg 和 ffprobe，并让它们可以从终端运行；安装后重启工作台。Mac 已安装 Homebrew 时可执行 `brew install ffmpeg`。Windows 安装含 `libvpx-vp9` 解码器、`prores_ks` 编码器的 FFmpeg，并将其 `bin` 目录加入 PATH。
 
-默认 HEVC 透明 MOV 需要 macOS 的 HEVC with Alpha 支持。Windows / Linux 请在「画面 → 无背景 → 透明视频格式」中选择 **ProRes 4444**，文件体积会更大。具体要求见 [README](README.md#透明图层和视频格式)。
+默认 HEVC 透明 MOV 需要 macOS 的 HEVC with Alpha 支持。Windows / Linux 请在「画面 → 无背景 → 透明视频格式」中选择 **ProRes 4444**，文件体积会更大。具体要求见 [功能说明](功能说明.md#2-录制与导出细节)。
 
 **更新之后素材还在吗？**
 
