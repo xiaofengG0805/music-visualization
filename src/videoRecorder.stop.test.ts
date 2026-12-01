@@ -1,12 +1,13 @@
 import {afterEach, expect, it, vi} from 'vitest';
 import {beginVideoRecording, type RecordingState} from './videoRecorder';
+import {captureDrawnFrame,usesDrawnFrames} from './canvasCapture';
 
 afterEach(() => vi.unstubAllGlobals());
 
-function setup({width = 1920, height = 1080, fps = 60, mp4 = false, transparent = false} = {}) {
+function setup({width = 1920, height = 1080, fps = 60, mp4 = false, transparent = false, drawnFrames = false} = {}) {
   const encoderOptions: MediaRecorderOptions[] = [];
   const click = vi.fn();
-  const videoTrack = {stop: vi.fn()};
+  const videoTrack = {stop: vi.fn(),requestFrame:vi.fn()};
   const states: RecordingState[] = [];
   class FakeMediaStream {
     constructor(readonly tracks: unknown[] = []) {}
@@ -35,11 +36,24 @@ function setup({width = 1920, height = 1080, fps = 60, mp4 = false, transparent 
   vi.stubGlobal('MediaStream', FakeMediaStream);
   vi.stubGlobal('document', {createElement: () => link});
   vi.stubGlobal('URL', {createObjectURL: vi.fn(() => 'blob:test'), revokeObjectURL: vi.fn()});
-  const canvas = {width, height, captureStream: () => new FakeMediaStream([videoTrack])} as unknown as HTMLCanvasElement;
+  const captureStream=vi.fn(()=>new FakeMediaStream([videoTrack]));
+  const canvas = {width, height, captureStream} as unknown as HTMLCanvasElement;
   const audio = new FakeMediaStream([{}]) as unknown as MediaStream;
-  const session = beginVideoRecording(canvas, audio, {onState: state => states.push(state)}, '片段', fps, transparent);
-  return {session, states, click, link, videoTrack, encoderOptions};
+  const session = beginVideoRecording(canvas, audio, {onState: state => states.push(state)}, '片段', fps, transparent,'hevc',drawnFrames);
+  return {session, states, click, link, videoTrack, encoderOptions,canvas,captureStream};
 }
+
+it('records completed drawings explicitly and stops accepting them after saving',async()=>{
+  const {session,canvas,captureStream,videoTrack}=setup({drawnFrames:true});
+  expect(captureStream).toHaveBeenCalledWith(0);
+  expect(usesDrawnFrames(canvas)).toBe(true);
+  expect(videoTrack.requestFrame).toHaveBeenCalledOnce();
+  captureDrawnFrame(canvas);expect(videoTrack.requestFrame).toHaveBeenCalledTimes(2);
+  session.stop();await session.completion;
+  captureDrawnFrame(canvas);expect(videoTrack.requestFrame).toHaveBeenCalledTimes(2);
+  expect(usesDrawnFrames(canvas)).toBe(false);
+  expect(videoTrack.stop).toHaveBeenCalledOnce();
+});
 
 it('saves the captured portion when recording is stopped early', async () => {
   const {session, states, click, link, videoTrack} = setup();

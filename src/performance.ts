@@ -121,7 +121,10 @@ export function performanceAt(
   const age = t - current.time;
   const landed = age >= 0;
   const restGap = next ? next.time - current.time - current.duration : 0;
-  const resting = !!next && restGap > 0.65;
+  // Long tones and written tie landings keep gliding through the full
+  // interval, even when silence follows. Only short attacks wait at rests.
+  const sustained = current.kind === 'sustain' || current.duration >= .62;
+  const resting = !!next && !sustained && restGap > 0.65;
   const interval = next ? Math.max(0.001, next.time - current.time) : 0;
   const travelDuration = next ? (resting ? Math.min(0.62, interval) : interval) : 0;
   const travelStart = next ? next.time - travelDuration : Number.POSITIVE_INFINITY;

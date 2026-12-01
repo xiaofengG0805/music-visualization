@@ -10,6 +10,8 @@ export type Activation = {
   y: number;
   system: number;
   kind: 'attack' | 'sustain';
+  /** A written landing sharing an existing audio onset, or a tie continuation. */
+  visualOnly?: boolean;
 };
 
 export type ScoreProject = {
@@ -21,6 +23,9 @@ export type ScoreProject = {
   duration: number;
   events: Activation[];
   midiCount: number;
+  scoreCount?: number;
+  scoreMatchedCount?: number;
+  staffCoverage?: Array<{staff: number; label: string; total: number; matched: number}>;
   unmatched: number;
   pageCount: number;
   sample: boolean;
@@ -38,8 +43,7 @@ export type ScoreProject = {
 export type ScoreDirection = 'serpentine' | 'standard';
 
 export type ScoreTheme = 'classic-ivory' | 'neon-inverted' | 'dark-obsidian' | 'original-vintage';
-export type ScorePresentation = 'classic' | 'forest-background' | 'green-screen' | 'transparent';
-export type ForestPaperStyle = 'soft' | 'moon-glass';
+export type ScorePresentation = 'classic' | 'light-score' | 'green-screen' | 'transparent';
 export type UITheme = 'gallery-light' | 'gallery-dark' | 'studio-dark' | 'classical-ink' | 'light-studio';
 export type JumpStyle = 'elastic' | 'fluid' | 'staccato' | 'comet' | 'float';
 export type CameraTurn = 'wide-arc' | 'cinematic' | 'constant-glide';
@@ -57,6 +61,8 @@ export type ParticleEffect =
   | 'bubbles'    // 气泡升腾
   | 'minimal';   // 纯净流线
 
+export type LightLineTransition = 'gentle-flight' | 'portal-transfer';
+
 export type OutputResolution = 'preview' | '1080p' | '4k';
 
 export type ViewSettings = {
@@ -67,9 +73,16 @@ export type ViewSettings = {
   scorePresentation?: ScorePresentation;
   transparentNotationColor?: 'black' | 'white';
   transparentExportFormat?: 'hevc' | 'prores';
-  forestPaperStyle?: ForestPaperStyle;
-  forestPaperTransparency?: number;
-  forestNotationOpacity?: number;
+  lightBallSize?: number;
+  lightStaffColors?: Record<string, string>;
+  lightDepth?: boolean;
+  lightBloom?: boolean;
+  lightStrength?: number;
+  lightMotion?: number;
+  lightLongBounceSpeed?: number;
+  lightLineTransition?: LightLineTransition;
+  lightLineMotion?: number;
+  lightCameraDistance?: number;
   direction: ScoreDirection;
   cameraDistance: number;
   glow: number;

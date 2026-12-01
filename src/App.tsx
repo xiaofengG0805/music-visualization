@@ -1,9 +1,14 @@
 import {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react';
 import {ExampleLibrary} from './ExampleLibrary';
+import {ControlTabs} from './ControlTabs';
 import type {ExampleSnapshot} from './exampleStorage';
 import {processFiles} from './scoreProcessor';
 import {applyScoreDirection, withoutScorePaper} from './scoreLayout';
 import {ScoreStage} from './ScoreStage';
+import {LightScoreStage} from './LightScoreStage';
+import {lineEntries} from './lightScore/lineTransition';
+import {BALL_COLORS} from './lightScore/palettes';
+import {lightStaffColor,normalizeLongBounceSpeed,normalizeLineTransition,normalizeLineMotion} from './lightScore/settings';
 import {staffColor} from './staffDisplay';
 import {EnsembleAudio} from './ensembleAudio';
 import {beginVideoRecording, recordingQuality} from './videoRecorder';
@@ -25,9 +30,15 @@ const defaults: ViewSettings = {
   scoreTheme: 'classic-ivory',
   scorePresentation: 'classic',
   transparentExportFormat: 'hevc',
-  forestPaperStyle: 'soft',
-  forestPaperTransparency: 70,
-  forestNotationOpacity: 100,
+  lightBallSize: 66,
+  lightDepth: true,
+  lightBloom: true,
+  lightStrength: .65,
+  lightMotion: .55,
+  lightLongBounceSpeed: 100,
+  lightLineTransition: 'gentle-flight',
+  lightLineMotion: 40,
+  lightCameraDistance: 1,
   uiTheme: 'gallery-light',
   vignette: false,
   jumpStyle: 'elastic',
@@ -52,23 +63,15 @@ function restoreSettings(value: unknown): ViewSettings {
   const {recordingResolution: legacyResolution, ...rest} = saved;
   const requested = saved.outputResolution ?? (legacyResolution === 'preview' ? undefined : legacyResolution) ?? '4k';
   const outputResolution = requested === 'preview' || requested === '1080p' ? requested : '4k';
-  const presentation = saved.scorePresentation === 'forest-continuous' ? 'forest-background' : saved.scorePresentation;
-  return {...defaults, ...rest, outputResolution, transparentExportFormat: saved.transparentExportFormat === 'prores' ? 'prores' : 'hevc', uiTheme: galleryTheme(saved.uiTheme),
-    scorePresentation: presentation === 'forest-background' || presentation === 'green-screen' || presentation === 'transparent' ? presentation : 'classic'};
+  const presentation = saved.scorePresentation;
+  const lightBallSize=Number.isFinite(saved.lightBallSize)?Math.max(50,Math.min(170,saved.lightBallSize!)):defaults.lightBallSize;
+  return {...defaults, ...rest, lightBallSize, lightLongBounceSpeed: normalizeLongBounceSpeed(saved.lightLongBounceSpeed), lightLineTransition: normalizeLineTransition(saved.lightLineTransition), lightLineMotion: normalizeLineMotion(saved.lightLineMotion), outputResolution, transparentExportFormat: saved.transparentExportFormat === 'prores' ? 'prores' : 'hevc', uiTheme: galleryTheme(saved.uiTheme),
+    scorePresentation: presentation === 'light-score' || presentation === 'green-screen' || presentation === 'transparent' ? presentation : 'classic'};
 }
 
 
 const fmt = (seconds: number) =>
   `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`;
-
-const saveFile = (name: string, content: string, type = 'application/json') => {
-  const url = URL.createObjectURL(new Blob([content], {type}));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-};
 
 function audioDuration(file: File | null) {
   if (!file) return Promise.resolve(0);
@@ -188,22 +191,6 @@ function IconCheck() {
   return (
     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
       <polyline points="20 6 9 17 4 12" />
-    </svg>
-  );
-}
-
-function IconUpload() {
-  return (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />
-    </svg>
-  );
-}
-
-function IconDownload() {
-  return (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
     </svg>
   );
 }
@@ -405,6 +392,11 @@ export default function App() {
     if (audioRef.current && !synthRef.current) audioRef.current.currentTime = bounded;
   }, []);
 
+  const readPlaybackTime = () => {
+    if(!playingRef.current)return timeRef.current;
+    return synthRef.current?.visualTime(recordingRef.current)??timeRef.current;
+  };
+
   const tone = useCallback((pitch: number, velocity: number, duration: number) => {
     const bus = synthRef.current;
     if (!bus || bus.context.state !== 'running') return;
@@ -444,7 +436,7 @@ export default function App() {
       timeRef.current = after;
       if (!audioRef.current && !synthRef.current?.hasSequencer)
         for (const event of current.events)
-          if (event.time > before && event.time <= after) tone(event.pitch, event.velocity, event.duration);
+          if (!event.visualOnly && event.time > before && event.time <= after) tone(event.pitch, event.velocity, event.duration);
       if (now - lastUiUpdate.current > 55) {
         setTime(after);
         lastUiUpdate.current = now;
@@ -464,8 +456,25 @@ export default function App() {
   }, [tone]);
 
   const getAudioBus = () => {
-    synthRef.current ||= new EnsembleAudio();
-    if (audioRef.current) synthRef.current.attachMediaElement(audioRef.current);
+    if(!synthRef.current||Object.getPrototypeOf(synthRef.current)!==EnsembleAudio.prototype){
+      synthRef.current?.close();
+      synthRef.current=new EnsembleAudio();
+      // A media element can only belong to one Web Audio source, even after
+      // the old context closes during a live update.
+      if(audioRef.current){
+        audioRef.current.pause();
+        audioRef.current=new Audio(audioRef.current.src);
+      }
+    }
+    if (audioRef.current) {
+      try{synthRef.current.attachMediaElement(audioRef.current);}
+      catch(cause){
+        if(!(cause instanceof DOMException)||cause.name!=='InvalidStateError')throw cause;
+        audioRef.current.pause();
+        audioRef.current=new Audio(audioRef.current.src);
+        synthRef.current.attachMediaElement(audioRef.current);
+      }
+    }
     return synthRef.current;
   };
 
@@ -493,7 +502,7 @@ export default function App() {
       setPlaying(true);
       if (!audioRef.current && !ensemble)
         project.events
-          .filter(event => Math.abs(event.time - timeRef.current) < .02)
+          .filter(event => !event.visualOnly && Math.abs(event.time - timeRef.current) < .02)
           .forEach(event => tone(event.pitch, event.velocity, event.duration));
       setError('');
     } catch (cause) {
@@ -592,7 +601,8 @@ export default function App() {
         recordingProject.title,
         frozenSettings.recordingFps,
         frozenSettings.scorePresentation === 'transparent',
-        frozenSettings.transparentExportFormat || 'hevc'
+        frozenSettings.transparentExportFormat || 'hevc',
+        frozenSettings.scorePresentation === 'light-score'
       );
       recorderRef.current = session;
       recordingRef.current = true;
@@ -684,8 +694,8 @@ export default function App() {
         ? ` · 已合并 ${result.duplicateMidiCount} 个同音同时重复起音`
         : '';
       setStatus(
-        result.unmatched
-          ? `声部映射 ${result.pianoMatchedCount || 0}/${result.midiCount} · ${result.unmatched} 音未匹配${duplicateHint}`
+        (result.unmatched || (result.scoreCount ?? 0) > (result.scoreMatchedCount ?? 0))
+          ? `声部映射 ${result.pianoMatchedCount || 0}/${result.midiCount} · MIDI ${result.unmatched} 音未匹配 · 谱面 ${(result.scoreCount ?? 0) - (result.scoreMatchedCount ?? 0)} 音未匹配${duplicateHint}`
           : `声部映射完成 · 全曲已就绪${duplicateHint}`
       );
       setDropNotice(previous => previous ? {...previous, message: previous.message.replace('正在生成动画', '动画已就绪')} : null);
@@ -744,12 +754,6 @@ export default function App() {
     }
   };
 
-  const loadProject = async (file: File | null) => {
-    if (!file) return;
-    try { applyExample(await readExample(file)); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
-  };
-
   const update = (key: keyof ViewSettings, value: string | number | boolean) => {
     if (recordingRef.current) return;
     setSettings(previous => ({...previous, [key]: value}));
@@ -774,11 +778,14 @@ export default function App() {
 
   const duration = project?.duration || 0;
   const resolutionLabel = settings.outputResolution === '1080p' ? '1080p' : settings.outputResolution === 'preview' ? '随窗口' : '4K';
-  const matched = project?.events.length || 0;
-  const percent = project?.midiCount ? Math.round((matched / project.midiCount) * 100) : 0;
+  const matched = project?.scoreMatchedCount ?? project?.events.length ?? 0;
+  const scoreCount = project?.scoreCount ?? project?.midiCount ?? 0;
+  const percent = scoreCount ? Math.round((matched / scoreCount) * 100) : 0;
   const greenScreen = settings.scorePresentation === 'green-screen';
   const transparentBackground = settings.scorePresentation === 'transparent';
-  const transparentPaper = transparentBackground || greenScreen || settings.scorePresentation === 'forest-background';
+  const lightScore = settings.scorePresentation === 'light-score';
+  const Stage = lightScore ? LightScoreStage : ScoreStage;
+  const transparentPaper = transparentBackground || greenScreen;
   const recordingLocked =
     recordingState === 'preparing' || recordingState === 'recording' || recordingState === 'finalizing';
   const receiveDrop = (event: React.DragEvent<HTMLDivElement>) => {
@@ -831,6 +838,8 @@ export default function App() {
     return transparentPaper ? withoutScorePaper(arranged) : arranged;
   }, [project, settings.direction, transparentPaper]);
 
+  const linePreviewTimes=useMemo(()=>project?lineEntries(project.events).slice(1).map(entry=>entry.time):[],[project]);
+
   return (
     <div className={`app-shell theme-${settings.uiTheme || 'gallery-light'}${panelOpen ? '' : ' is-panel-hidden'}${playing || recordingLocked ? ' is-performance-active' : ''}`}>
       <main className="workspace">
@@ -849,12 +858,20 @@ export default function App() {
                 <span>SCORE MOTION STUDIO</span>
               </div>
             </div>
-            <ExampleLibrary
-              current={project ? {project, settings, scoreFile, midiFile, audioFile} : null}
-              disabled={recordingLocked || working}
-              onLoad={applyExample}
-              onImport={readExample}
-            />
+            <div className="workspace-actions">
+              <ExampleLibrary
+                current={project ? {project, settings, scoreFile, midiFile, audioFile} : null}
+                disabled={recordingLocked || working}
+                onLoad={applyExample}
+                onImport={readExample}
+              />
+              <button type="button" className="workspace-clear" aria-label="清空工作台" title="清空工作台"
+                disabled={(!project && !scoreFile && !midiFile && !audioFile) || working || recordingLocked}
+                onClick={clearWorkspace}>
+                <IconReset />
+                <span>清空</span>
+              </button>
+            </div>
           </div>
           <div className="topbar-right">
             <span className="status-indicator" role="status" title={status}>
@@ -902,9 +919,10 @@ export default function App() {
             }}
             onDrop={receiveDrop}>
 
-            {displayProject ? <ScoreStage
+            {displayProject ? <Stage
               project={displayProject}
               timeRef={timeRef}
+              readPlaybackTime={readPlaybackTime}
               settings={settings}
               recordingCapture={recordingLocked}
               resolution={settings.outputResolution}
@@ -1138,13 +1156,13 @@ export default function App() {
             {working && <ol className="generation-steps" aria-label="生成进度">
               {['读取', '排版', '匹配'].map((label, index) => <li key={label} className={index < generationStep ? 'is-done' : index === generationStep ? 'is-current' : ''} aria-current={index === generationStep ? 'step' : undefined}><span aria-hidden="true">{index < generationStep ? '✓' : index + 1}</span>{label}</li>)}
             </ol>}
-            {project && <p className="compact-match" role="status">{project.staffLabels?.length || 2} 行谱表 · {matched} / {project.midiCount} 音符 · {percent}% 匹配</p>}
+            {project && <p className="compact-match" role="status">{project.staffLabels?.length || 2} 行谱表 · {matched} / {scoreCount} 音符 · {percent}% 匹配</p>}
           </CollapsibleGroup>
 
-          <CollapsibleGroup title="画面">
-            <div className="segmented-tabs quad-tabs" role="group" aria-label="谱面背景" style={{'--tab-count': 4, '--tab-index': transparentBackground ? 3 : greenScreen ? 2 : settings.scorePresentation === 'forest-background' ? 1 : 0} as React.CSSProperties}>
+          <CollapsibleGroup title="画面" defaultOpen>
+            <div className="segmented-tabs quad-tabs presentation-options" role="group" aria-label="谱面背景" style={{'--tab-count': 4, '--tab-index': transparentBackground ? 3 : greenScreen ? 2 : lightScore ? 1 : 0} as React.CSSProperties}>
               <button type="button" className={(settings.scorePresentation || 'classic') === 'classic' ? 'is-active' : ''} aria-pressed={(settings.scorePresentation || 'classic') === 'classic'} disabled={recordingLocked} onClick={() => update('scorePresentation', 'classic')}>原版画面</button>
-              <button type="button" className={settings.scorePresentation === 'forest-background' ? 'is-active' : ''} aria-pressed={settings.scorePresentation === 'forest-background'} disabled={recordingLocked} onClick={() => update('scorePresentation', 'forest-background')}>森林背景</button>
+              <button type="button" className={lightScore ? 'is-active' : ''} aria-pressed={lightScore} disabled={recordingLocked} onClick={() => update('scorePresentation', 'light-score')}>微光琴谱</button>
               <button type="button" className={greenScreen ? 'is-active' : ''} aria-pressed={greenScreen} disabled={recordingLocked} onClick={() => update('scorePresentation', 'green-screen')}>绿幕</button>
               <button type="button" className={transparentBackground ? 'is-active' : ''} aria-pressed={transparentBackground} disabled={recordingLocked} onClick={() => update('scorePresentation', 'transparent')}>无背景</button>
             </div>
@@ -1166,17 +1184,38 @@ export default function App() {
               </label>
               <button type="button" className="secondary-button" disabled={!project || working || !canvasReady || recordingLocked} onClick={exportTransparentPng}>保存透明 PNG</button>
             </div>}
-            {settings.scorePresentation === 'forest-background' && <>
-              <Slider label="谱纸透明度" value={settings.forestPaperTransparency ?? 70} min={0} max={100} step={1}
-                display={`${settings.forestPaperTransparency ?? 70}%`} onChange={value => update('forestPaperTransparency', value)} disabled={recordingLocked} />
-              <Slider label="谱线与音符虚实" value={settings.forestNotationOpacity ?? 100} min={0} max={100} step={1}
-                display={`${settings.forestNotationOpacity ?? 100}%`} onChange={value => update('forestNotationOpacity', value)} disabled={recordingLocked} />
-            </>}
+            {lightScore && <ControlTabs items={[
+              {key:'appearance',label:'光球外观',content:<>
+                <Slider label="小球大小" value={settings.lightBallSize ?? 100} min={50} max={170} step={1} display={`${settings.lightBallSize ?? 100}%`} onChange={value => update('lightBallSize', value)} disabled={recordingLocked} />
+                <Slider label="光的强度" value={settings.lightStrength ?? .65} min={0} max={1} step={.01} display={`${Math.round((settings.lightStrength ?? .65) * 100)}%`} onChange={value => update('lightStrength', value)} disabled={recordingLocked} />
+                <div className="effect-toggles">
+                  <label className="effect-toggle"><span>远近虚化</span><input type="checkbox" role="switch" aria-label="远近虚化" checked={settings.lightDepth !== false} disabled={recordingLocked} onChange={event => update('lightDepth', event.target.checked)} /></label>
+                  <label className="effect-toggle"><span>柔和光晕</span><input type="checkbox" role="switch" aria-label="柔和光晕" checked={settings.lightBloom !== false} disabled={recordingLocked} onChange={event => update('lightBloom', event.target.checked)} /></label>
+                </div>
+              </>},
+              {key:'motion',label:'运动与镜头',content:<>
+                <Slider label="弹跳力度" value={settings.lightMotion ?? .55} min={0} max={1} step={.01} display={`${Math.round((settings.lightMotion ?? .55) * 100)}%`} onChange={value => update('lightMotion', value)} disabled={recordingLocked} />
+                <Slider label="长音回弹速度" value={settings.lightLongBounceSpeed ?? 100} min={50} max={200} step={5} display={`${settings.lightLongBounceSpeed ?? 100}%`} onChange={value => update('lightLongBounceSpeed', value)} disabled={recordingLocked} />
+                <Slider label="镜头远近" value={settings.lightCameraDistance ?? 1} min={.6} max={1.8} step={.01} display={`${Math.round((settings.lightCameraDistance ?? 1) * 100)}%`} onChange={value => update('lightCameraDistance', value)} disabled={recordingLocked} />
+                <label className="field-row"><span>换行方式</span><select className="preset-select" aria-label="换行方式" value={normalizeLineTransition(settings.lightLineTransition)} disabled={recordingLocked} onChange={event => update('lightLineTransition', event.target.value)}>
+                <option value="gentle-flight">轻缓跨行</option><option value="portal-transfer">穿梭换行</option>
+                </select></label>
+                {normalizeLineTransition(settings.lightLineTransition) !== 'portal-transfer' && <Slider label="换行镜头幅度" value={settings.lightLineMotion ?? 40} min={20} max={100} step={5} display={`${settings.lightLineMotion ?? 40}%`} onChange={value => update('lightLineMotion', value)} disabled={recordingLocked} />}
+              <button type="button" className="line-preview-button" disabled={recordingLocked || !linePreviewTimes.length} onClick={()=>{
+                const target=[...linePreviewTimes].reverse().find(time=>time<=timeRef.current+.5)??linePreviewTimes[0];
+                if(target===undefined)return;
+                seek(Math.max(0,target-1.2));if(!playingRef.current)void togglePlay();
+              }}><span aria-hidden="true">↻</span> 重看当前换行</button>
+              </>},
+            ]} />}
+            <div className="score-layout-control">
+              <span className="control-caption">谱面排列</span>
             <div className="segmented-tabs" role="group" aria-label="曲谱排列方式" style={{'--tab-count': 2, '--tab-index': settings.direction === 'standard' ? 1 : 0} as React.CSSProperties}>
               <button type="button" className={settings.direction === 'serpentine' ? 'is-active' : ''} disabled={recordingLocked} onClick={() => update('direction', 'serpentine')}>蛇形折返</button>
               <button type="button" className={settings.direction === 'standard' ? 'is-active' : ''} disabled={recordingLocked} onClick={() => update('direction', 'standard')}>传统单向</button>
             </div>
-            {!transparentPaper && (
+            </div>
+            {!transparentPaper && !lightScore && (
               <label className="field-row">
                 <span>谱纸风格</span>
                 <select className="preset-select" value={settings.scoreTheme || 'classic-ivory'} disabled={recordingLocked} onChange={event => update('scoreTheme', event.target.value)}>
@@ -1193,22 +1232,28 @@ export default function App() {
             <div className="staff-color-list">
               {(project?.staffLabels || ['高音声部', '低音声部']).map((label, index, labels) => {
                 const staff = index + 1;
-                const color = staffColor(staff, labels.length, settings);
-                return <label className="staff-color-row" key={staff}>
-                  <span>{label}</span>
-                  <span className="staff-color-value">{color.toUpperCase()}</span>
-                  <input type="color" aria-label={`${label}颜色`} value={color} disabled={recordingLocked}
-                    onChange={e => {
-                      const value = e.target.value;
-                      setSettings(previous => ({...previous, pitchColor: false,
-                        staffColors: {...previous.staffColors, [staff]: value}}));
-                    }} />
-                </label>;
+                const color = lightScore ? lightStaffColor(staff, labels.length, settings) : staffColor(staff, labels.length, settings);
+                return <div className="staff-color-card" key={staff}>
+                  <div className="staff-color-heading">
+                    <div className="staff-color-label"><span title={label}>{label}</span><span className="staff-color-value">{color.toUpperCase()}</span></div>
+                    <input type="color" aria-label={`${label}颜色`} value={color} disabled={recordingLocked}
+                      onChange={e => {
+                        const value = e.target.value;
+                        setSettings(previous => lightScore ? {...previous, lightStaffColors: {...previous.lightStaffColors, [staff]: value}}
+                          : {...previous, pitchColor: false, staffColors: {...previous.staffColors, [staff]: value}});
+                      }} />
+                  </div>
+                  {lightScore ? <select className="preset-select" aria-label={`${label}光球预设`} value={color} disabled={recordingLocked}
+                    onChange={event => setSettings(previous => ({...previous, lightStaffColors: {...previous.lightStaffColors, [staff]: event.target.value}}))}>
+                    {BALL_COLORS.map(option => <option key={option.value} value={option.value}>{option.name}</option>)}
+                    {!BALL_COLORS.some(option => option.value === color) && <option value={color}>自定义颜色</option>}
+                  </select> : null}
+                </div>;
               })}
             </div>
           </CollapsibleGroup>
 
-          <CollapsibleGroup title="高级">
+          {!lightScore && <CollapsibleGroup title="动效设置">
             <label className="field-row">动效
               <select className="preset-select" aria-label="动效" value={settings.particleEffect || 'all'} disabled={recordingLocked}
                 onChange={e => update('particleEffect', e.target.value)}>
@@ -1225,41 +1270,14 @@ export default function App() {
             <Slider label="辉光" value={settings.glow} min={0} max={1.5} step={.05} display={`${Math.round(settings.glow * 100)}%`} onChange={v => update('glow', v)} disabled={recordingLocked} />
             <Slider label="镜头远近" value={settings.cameraDistance} min={.22} max={1.1} step={.01} display={`${Math.round(settings.cameraDistance * 100)}%`} onChange={v => update('cameraDistance', v)} disabled={recordingLocked} />
             <label className="field-row"><span>随音高变色</span><input type="checkbox" aria-label="随音高变色" checked={!!settings.pitchColor} disabled={recordingLocked} onChange={e => update('pitchColor', e.target.checked)} /></label>
-            <CollapsibleGroup title="同步校准">
+          </CollapsibleGroup>}
+
+          <CollapsibleGroup title="同步校准">
               <Slider label="画面时间偏移" value={settings.visualOffsetMs || 0} min={-500} max={500} step={10} display={`${settings.visualOffsetMs || 0} ms`} onChange={v => update('visualOffsetMs', v)} disabled={recordingLocked} />
               <div className="sync-adjust-buttons"><button type="button" disabled={recordingLocked || !settings.visualOffsetMs} onClick={() => update('visualOffsetMs', 0)}>归零</button></div>
 
               <p className="sync-adjust-hint">声音先到，偏移调正；小球先到，调负。</p>
-            </CollapsibleGroup>
-          <CollapsibleGroup title="工程文件">
-            <div className="action-stack">
-              <button type="button" className="action-link" disabled={(!project && !scoreFile && !midiFile && !audioFile) || working || recordingLocked} onClick={clearWorkspace}>
-                <IconReset />
-                <span>清空工作台</span>
-              </button>
-              <label className={`action-link ${recordingLocked ? 'is-disabled' : ''}`}>
-                <IconUpload />
-                <span>打开工程</span>
-                <input
-                  type="file"
-                  accept=".json,application/json"
-                  aria-label="打开工程"
-                  disabled={recordingLocked}
-                  onChange={event => { const file = event.currentTarget.files?.[0] || null; event.currentTarget.value = ''; void loadProject(file); }}
-                />
-              </label>
-              <button
-                type="button"
-                className="action-link"
-                disabled={!project || recordingLocked}
-                onClick={() => project && saveFile(`${project.title || 'score-motion'}.json`, JSON.stringify({project, settings}, null, 2))}
-              >
-                <IconDownload />
-                <span>保存工程</span>
-              </button>
-
-            </div>
-          </CollapsibleGroup>          </CollapsibleGroup>
+          </CollapsibleGroup>
 
         </div>
       </aside>

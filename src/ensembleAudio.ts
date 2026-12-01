@@ -1,5 +1,6 @@
 import {Sequencer, WorkletSynthesizer} from 'spessasynth_lib';
 import processorUrl from 'spessasynth_lib/dist/spessasynth_processor.min.js?url';
+import {audibleSongTime} from './audioTiming';
 
 export class EnsembleAudio {
   readonly context = new AudioContext();
@@ -47,7 +48,7 @@ export class EnsembleAudio {
       this.synth = synth;
       await synth.isReady;
       await synth.soundBankManager.addSoundBank(soundFont, 'local-ms-basic');
-      const sequencer = new Sequencer(synth);
+      const sequencer = new Sequencer(synth,{skipToFirstNoteOn:false});
       this.sequencer = sequencer;
       const loaded = new Promise<void>((resolve, reject) => {
         const timeout = window.setTimeout(() => reject(new Error('MIDI 合奏解析超时。')), 45000);
@@ -92,7 +93,17 @@ export class EnsembleAudio {
   }
 
   get currentTime() {
-    return this.sequencer?.currentHighResolutionTime ?? this.mediaElement?.currentTime ?? null;
+    return this.mediaElement?.currentTime ?? this.sequencer?.currentTime ?? null;
+  }
+
+  visualTime(recording:boolean) {
+    const time=this.currentTime;
+    if(time===null||this.context.state!=='running')return time;
+    const paused=this.mediaElement?this.mediaElement.paused:this.sequencer?.paused;
+    if(paused)return time;
+    return audibleSongTime(time,this.context.currentTime,performance.now(),
+      this.context.getOutputTimestamp?.(),this.mediaElement?.playbackRate??this.sequencer?.playbackRate??1,
+      recording,(this.context.baseLatency||0)+(this.context.outputLatency||0));
   }
 
   get hasSequencer() { return !!this.sequencer; }
@@ -105,12 +116,13 @@ export class EnsembleAudio {
 
   async play(seconds: number, playbackRate: number) {
     await this.resume();
-    if (this.sequencer) {
+    if (this.sequencer && !this.mediaElement) {
       this.sequencer.playbackRate = playbackRate;
       this.sequencer.currentTime = seconds;
       this.sequencer.play();
     }
     if (this.mediaElement) {
+      this.sequencer?.pause();
       this.mediaElement.currentTime = seconds;
       this.mediaElement.playbackRate = playbackRate;
       await this.mediaElement.play();

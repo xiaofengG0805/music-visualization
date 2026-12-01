@@ -1,6 +1,6 @@
 import {createCrystalBall} from './crystalBall';
-import {createForestBackground} from './forestBackground';
 import {renderPixelRatio} from './recordingPerformance';
+import {createFrameResize} from './frameResize';
 import {visualTime} from './visualTiming';
 import {displayedStaffs, staffColor} from './staffDisplay';
 import {useEffect, useLayoutEffect, useRef} from 'react';
@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import {arcPoint, groupLandings, performanceAt, scorePathPoint, SCORE_SCALE} from './performance';
 import type {Activation, CameraTurn, ScoreProject, ScoreTheme, ViewSettings} from './types';
 
-type Props = {project: ScoreProject; timeRef: React.RefObject<number>; settings: ViewSettings; recordingCapture?: boolean; resolution?: ViewSettings['outputResolution']; onCanvasReady?: (canvas: HTMLCanvasElement | null) => void; onRenderFps?: (fps: number) => void};
+export type ScoreStageProps = {project: ScoreProject; timeRef: React.RefObject<number>; readPlaybackTime?:()=>number; settings: ViewSettings; recordingCapture?: boolean; resolution?: ViewSettings['outputResolution']; onCanvasReady?: (canvas: HTMLCanvasElement | null) => void; onRenderFps?: (fps: number) => void};
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
 
 type CameraKey = {time: number; x: number; y: number; system: number};
@@ -245,7 +245,7 @@ function makeInkDrop() {
 }
 
 
-export function ScoreStage({project, timeRef, settings, recordingCapture = false, resolution = '4k', onCanvasReady, onRenderFps}: Props) {
+export function ScoreStage({project, timeRef, settings, recordingCapture = false, resolution = '4k', onCanvasReady, onRenderFps}: ScoreStageProps) {
   const mount = useRef<HTMLDivElement>(null);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -261,16 +261,14 @@ export function ScoreStage({project, timeRef, settings, recordingCapture = false
   useEffect(() => {
     const frame = requestAnimationFrame(() => redrawPaperRef.current?.());
     return () => cancelAnimationFrame(frame);
-  }, [settings.forestPaperTransparency, settings.forestNotationOpacity, settings.transparentNotationColor, resolution]);
+  }, [settings.transparentNotationColor, resolution]);
 
   useEffect(() => {
     const holder = mount.current;
     if (!holder) return;
-    const forestMode = settings.scorePresentation === 'forest-background';
     const greenScreen = settings.scorePresentation === 'green-screen';
     const transparentBackground = settings.scorePresentation === 'transparent';
     const inkOnly = greenScreen || transparentBackground;
-    const moonGlass = forestMode && settings.forestPaperStyle === 'moon-glass';
     const scoreTheme: ScoreTheme = settings.scoreTheme || 'classic-ivory';
     const stageBg = scoreTheme === 'classic-ivory' ? '#0e0f12'
       : scoreTheme === 'neon-inverted' ? '#050508'
@@ -278,12 +276,10 @@ export function ScoreStage({project, timeRef, settings, recordingCapture = false
       : '#111014';
 
     const scene = new THREE.Scene();
-    scene.background = forestMode || transparentBackground ? null : new THREE.Color(greenScreen ? '#00ff00' : stageBg);
-    const forestBackground = forestMode ? createForestBackground() : null;
+    scene.background = transparentBackground ? null : new THREE.Color(greenScreen ? '#00ff00' : stageBg);
     const camera = new THREE.PerspectiveCamera(42, 1, .1, 500);
     const renderer = new THREE.WebGLRenderer({antialias: true, alpha: transparentBackground, preserveDrawingBuffer: transparentBackground});
     if (transparentBackground) renderer.setClearColor(0x000000, 0);
-    if (forestMode) renderer.autoClear = false;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = scoreTheme === 'classic-ivory' ? 1.05
       : scoreTheme === 'neon-inverted' ? 1.15
@@ -301,7 +297,7 @@ export function ScoreStage({project, timeRef, settings, recordingCapture = false
     light.position.set(-4, 14, -5);
     scene.add(light);
 
-    if (!forestMode && !inkOnly) {
+    if (!inkOnly) {
       const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.MeshBasicMaterial({color: stageBg, toneMapped: false}));
       ground.rotation.x = -Math.PI / 2;
       ground.position.y = -.025;
@@ -310,10 +306,10 @@ export function ScoreStage({project, timeRef, settings, recordingCapture = false
 
     const paperWidth = project.width * SCORE_SCALE;
     const paperDepth = project.height * SCORE_SCALE;
-    const transparentPaper = forestMode || inkOnly;
+    const transparentPaper = inkOnly;
     const score = new THREE.Mesh(new THREE.PlaneGeometry(paperWidth, paperDepth), new THREE.MeshBasicMaterial({
       color: '#ffffff', side: THREE.DoubleSide, toneMapped: false,
-      transparent: transparentPaper, opacity: forestMode ? .96 : 1, depthWrite: !transparentPaper,
+      transparent: transparentPaper, opacity: 1, depthWrite: !transparentPaper,
     }));
     score.rotation.x = -Math.PI / 2;
     score.position.set(paperWidth / 2, 0, paperDepth / 2);
@@ -345,47 +341,22 @@ export function ScoreStage({project, timeRef, settings, recordingCapture = false
         texture = undefined;
       }
       ctx.clearRect(0, 0, paper.width, paper.height);
-      const paperOpacity = forestMode ? 1 - Math.min(1, Math.max(0, (settingsRef.current.forestPaperTransparency ?? 70) / 100)) : 1;
-      const notationOpacity = forestMode ? Math.min(1, Math.max(0, (settingsRef.current.forestNotationOpacity ?? 100) / 100)) : 1;
       if (!inkOnly) {
-        ctx.fillStyle = forestMode ? (moonGlass ? `rgba(124,181,232,${paperOpacity})` : `rgba(199,223,246,${paperOpacity})`) : scoreTheme === 'classic-ivory' ? '#faf8f2'
+        ctx.fillStyle = scoreTheme === 'classic-ivory' ? '#faf8f2'
           : scoreTheme === 'neon-inverted' ? '#0a0a0e'
           : scoreTheme === 'original-vintage' ? '#d9d4cb'
           : '#1a191d';
         ctx.fillRect(0, 0, paper.width, paper.height);
       }
-      if (moonGlass && paperOpacity > 0) {
-        const sheen = ctx.createLinearGradient(0, 0, paper.width, paper.height);
-        sheen.addColorStop(0, 'rgba(225,248,255,0.23)');
-        sheen.addColorStop(0.38, 'rgba(205,237,255,0.025)');
-        sheen.addColorStop(0.75, 'rgba(90,160,225,0.06)');
-        sheen.addColorStop(1, 'rgba(225,248,255,0.13)');
-        ctx.fillStyle = sheen;
-        ctx.globalAlpha = paperOpacity;
-        ctx.fillRect(0, 0, paper.width, paper.height);
-        ctx.globalAlpha = 1;
-      }
-      ctx.globalAlpha = notationOpacity;
       ctx.drawImage(image, 0, 0, paper.width, paper.height);
       ctx.globalAlpha = 1;
-      if (moonGlass) {
-        const border = Math.max(2, Math.round(2 * ratio));
-        ctx.globalAlpha = paperOpacity;
-        ctx.strokeStyle = 'rgba(190,239,255,0.95)';
-        ctx.lineWidth = border;
-        ctx.strokeRect(border / 2, border / 2, paper.width - border, paper.height - border);
-        ctx.strokeStyle = 'rgba(64,161,255,0.32)';
-        ctx.lineWidth = border * 3;
-        ctx.strokeRect(border * 1.5, border * 1.5, paper.width - border * 3, paper.height - border * 3);
-        ctx.globalAlpha = 1;
-      }
       if (inkOnly) {
         // Recolor the ink without filling its transparent surroundings.
         ctx.globalCompositeOperation = 'source-in';
         ctx.fillStyle = transparentBackground && settingsRef.current.transparentNotationColor === 'white' ? '#ffffff' : '#000000';
         ctx.fillRect(0, 0, paper.width, paper.height);
         ctx.globalCompositeOperation = 'source-over';
-      } else if (!forestMode) {
+      } else {
         gradePaper(ctx, paper.width, paper.height, scoreTheme);
       }
       if (!texture) {
@@ -652,7 +623,6 @@ export function ScoreStage({project, timeRef, settings, recordingCapture = false
       return mesh;
     });
     let request = 0;
-    let forestElapsed = 0;
     let previous = 0;
     let frameWindowStart = 0;
     let frameCount = 0;
@@ -662,6 +632,13 @@ export function ScoreStage({project, timeRef, settings, recordingCapture = false
     const white = new THREE.Color('#ffffff');
     let cx = keys[0].x * SCORE_SCALE;
     let cz = keys[0].y * SCORE_SCALE;
+    const frameResize = createFrameResize(({width, height, pixelRatio}) => {
+      renderer.setDrawingBufferSize(width, height, pixelRatio);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      const fixed = captureRef.current.resolution === '1080p' || captureRef.current.resolution === '4k';
+      renderer.domElement.style.objectFit = fixed ? 'contain' : '';
+    });
     const resize = () => {
       const width = holder.clientWidth;
       const height = holder.clientHeight;
@@ -669,18 +646,10 @@ export function ScoreStage({project, timeRef, settings, recordingCapture = false
       const capture = captureRef.current;
       if (capture.resolution === '1080p' || capture.resolution === '4k') {
         const ultraHD = capture.resolution === '4k';
-        renderer.setPixelRatio(1);
-        renderer.setSize(ultraHD ? 3840 : 1920, ultraHD ? 2160 : 1080, false);
-        renderer.domElement.style.objectFit = 'contain';
-        camera.aspect = 16 / 9;
-        camera.updateProjectionMatrix();
+        frameResize.request({width: ultraHD ? 3840 : 1920, height: ultraHD ? 2160 : 1080, pixelRatio: 1});
         return;
       }
-      renderer.domElement.style.objectFit = '';
-      renderer.setPixelRatio(renderPixelRatio(window.devicePixelRatio || 1, width, height, capture.active, capture.fps));
-      renderer.setSize(width, height, false);
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
+      frameResize.request({width, height, pixelRatio: renderPixelRatio(window.devicePixelRatio || 1, width, height, capture.active, capture.fps)});
     };
     resizeRendererRef.current = resize;
     const observer = new ResizeObserver(resize);
@@ -690,6 +659,9 @@ export function ScoreStage({project, timeRef, settings, recordingCapture = false
     let endReachedAt: number | null = null;
     const draw = (now: number) => {
       request = requestAnimationFrame(draw);
+      // ResizeObserver runs after animation callbacks; never let it clear a
+      // completed frame while the browser is about to present that frame.
+      frameResize.flush();
       const delta = clamp((now - previous) / 1000, 0, .1);
       previous = now;
       if (captureRef.current.active) {
@@ -704,7 +676,6 @@ export function ScoreStage({project, timeRef, settings, recordingCapture = false
         frameWindowStart = 0;
         frameCount = 0;
       }
-      forestElapsed += delta;
       const s = settingsRef.current;
       const playback = timeRef.current || 0;
       if (playback >= project.duration) endReachedAt ??= now;
@@ -764,7 +735,7 @@ export function ScoreStage({project, timeRef, settings, recordingCapture = false
         const height = Math.max(0, state.position[1] - .083);
         shadow.position.set(state.position[0], .006, state.position[2]);
         shadow.scale.setScalar(1 + Math.min(height, .7) * 1.5);
-        shadow.material.opacity = state.opacity * (forestMode ? .07 : .3) / (1 + height * 7);
+        shadow.material.opacity = state.opacity * .3 / (1 + height * 7);
         (halo.material as THREE.SpriteMaterial).color.copy(pitchCol);
         (halo.material as THREE.SpriteMaterial).opacity = state.opacity * (.08 + s.glow * .12);
         wash.position.set(state.position[0], .015, state.position[2]);
@@ -1170,12 +1141,6 @@ export function ScoreStage({project, timeRef, settings, recordingCapture = false
       const distance = Math.max(s.cameraDistance, staffCount > 2 ? .44 * staffCount / 2 : 0) * (1 + pullback);
       camera.position.set(cx - 3.8 * distance, 7.2 * distance, cz + 9.2 * distance);
       camera.lookAt(cx, 0, cz + .55);
-      if (forestBackground) {
-        forestBackground.update(forestElapsed);
-        renderer.clear();
-        renderer.render(forestBackground.scene, forestBackground.camera);
-        renderer.clearDepth();
-      }
       renderer.render(scene, camera);
     };
     request = requestAnimationFrame(draw);
@@ -1186,7 +1151,6 @@ export function ScoreStage({project, timeRef, settings, recordingCapture = false
       observer.disconnect();
       URL.revokeObjectURL(source);
       texture?.dispose();
-      forestBackground?.dispose();
       glow.dispose();
       starTexture.dispose();
       noteTexture.dispose();
@@ -1216,6 +1180,6 @@ export function ScoreStage({project, timeRef, settings, recordingCapture = false
       renderer.domElement.remove();
       onCanvasReady?.(null);
     };
-  }, [project, timeRef, settings.scoreTheme, settings.scorePresentation, settings.forestPaperStyle]);
+  }, [project, timeRef, settings.scoreTheme, settings.scorePresentation]);
   return <div ref={mount} className={`score-canvas${settings.scorePresentation === 'transparent' ? ' is-transparent' : ''}`} aria-label="实时三维曲谱预览" />;
 }

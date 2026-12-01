@@ -1,30 +1,32 @@
 import type {ScoreDirection, ScoreProject} from './types';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const KEEP_UPRIGHT = 'g.note, g.rest, g.clef, g.keySig, g.meterSig, g.dynam, g.dir, g.tempo, g.text, g.ending, g.rehearsal, g.artic, g.ornam, g.fermata, g.accid, g.lyric';
+// Never counter-reflect a complete note/chord/beam/stem: its stem, flag,
+// grace slash, beam, ledger lines and curves must share the system mirror.
+// Only independent glyphs are turned upright around their own centers.
+const KEEP_UPRIGHT = '.notehead, g.rest, g.mRest, g.multiRest, g.clef, g.keySig, g.meterSig, g.dynam, g.dir, g.tempo, g.text, g.ending text, g.rehearsal, g.artic, g.ornam, g.fermata, g.accid, g.lyric, g.syl, g.harm';
 
-function boundsCenterInRoot(element: SVGGraphicsElement, rootInverse: DOMMatrix) {
+function centerIn(element: SVGGraphicsElement, spaceInverse: DOMMatrix) {
+  const matrix = element.getScreenCTM();
+  if (!matrix) return undefined;
   const box = element.getBBox();
-  const matrix = rootInverse.multiply(element.getScreenCTM()!);
-  const corners = [
-    new DOMPoint(box.x, box.y), new DOMPoint(box.x + box.width, box.y),
-    new DOMPoint(box.x, box.y + box.height), new DOMPoint(box.x + box.width, box.y + box.height),
-  ].map(point => point.matrixTransform(matrix));
-  return (Math.min(...corners.map(point => point.x)) + Math.max(...corners.map(point => point.x))) / 2;
-}
-
-function parentSpaceX(element: SVGGraphicsElement, parent: SVGGraphicsElement, box: DOMRect) {
-  const relative = parent.getScreenCTM()!.inverse().multiply(element.getScreenCTM()!);
-  return new DOMPoint(box.x + box.width / 2, box.y + box.height / 2).matrixTransform(relative).x;
+  return new DOMPoint(box.x + box.width / 2, box.y + box.height / 2)
+    .matrixTransform(spaceInverse.multiply(matrix));
 }
 
 function keepGlyphsUpright(system: SVGGElement) {
-  const nodes = [...system.querySelectorAll<SVGGElement>(KEEP_UPRIGHT)];
-  const candidates = nodes.filter(node => !node.parentElement?.closest(KEEP_UPRIGHT));
-  for (const node of candidates) {
+  const nodes = [...system.querySelectorAll<SVGGraphicsElement>(KEEP_UPRIGHT)]
+    .filter(node => !node.parentElement?.closest(KEEP_UPRIGHT));
+  // Measure before inserting wrappers so neighboring glyphs cannot change
+  // the coordinate space or mirror axis used by later elements.
+  const placements = nodes.flatMap(node => {
     const parent = node.parentElement;
-    if (!(parent instanceof SVGGraphicsElement)) continue;
-    const centerX = parentSpaceX(node, parent, node.getBBox());
+    if (!(parent instanceof SVGGraphicsElement) || !(node instanceof SVGGraphicsElement)) return [];
+    const inverse = parent.getScreenCTM()?.inverse();
+    const center = inverse && centerIn(node, inverse);
+    return center && Number.isFinite(center.x) ? [{node, parent, centerX: center.x}] : [];
+  });
+  for (const {node, parent, centerX} of placements) {
     const wrapper = document.createElementNS(SVG_NS, 'g');
     wrapper.setAttribute('transform', `translate(${2 * centerX} 0) scale(-1 1)`);
     parent.insertBefore(wrapper, node);
@@ -44,27 +46,49 @@ export function applyScoreDirection(project: ScoreProject, direction: ScoreDirec
   host.append(root);
   document.body.append(host);
   try {
-    const rootInverse = root.getScreenCTM()?.inverse();
-    if (!rootInverse) return project;
     const systems = [...root.querySelectorAll<SVGGElement>('g.system')];
-    const centers = systems.map(system => boundsCenterInRoot(system, rootInverse));
-
+    const viewBox = root.viewBox.baseVal;
+    const originX = viewBox.x;
+    const originY = viewBox.y;
     systems.forEach((system, index) => {
       if (index % 2 === 0) return;
-      keepGlyphsUpright(system);
+      // Freeze the axis from the original engraving, before changing glyphs.
       const box = system.getBBox();
       const centerX = box.x + box.width / 2;
+      if (!Number.isFinite(centerX)) throw new Error('Invalid system geometry');
+      keepGlyphsUpright(system);
       const original = system.getAttribute('transform');
       const mirror = `translate(${2 * centerX} 0) scale(-1 1)`;
       system.setAttribute('transform', original ? `${original} ${mirror}` : mirror);
     });
 
+    // Measure actual transformed noteheads, using the same cropped coordinate
+    // origin as scoreProcessor. Do not assume a global x reflection matches
+    // note glyph centers, nested page transforms or an offset viewBox.
+    const rootInverse = root.getScreenCTM()?.inverse();
+    if (!rootInverse) return project;
+    const positions = new Map<string, {x: number; y: number}>();
+    for (const [index, system] of systems.entries()) {
+      if (index % 2 === 0) continue;
+      for (const note of system.querySelectorAll<SVGGElement>('g.note[id]')) {
+        const head = note.querySelector<SVGGraphicsElement>('.notehead');
+        if (!head) continue;
+        const point = centerIn(head, rootInverse);
+        if (point && Number.isFinite(point.x) && Number.isFinite(point.y)) {
+          positions.set(note.id, {x: point.x - originX, y: point.y - originY});
+        }
+      }
+    }
     const events = project.events.map(event => {
-      const center = centers[event.system];
-      return center === undefined || event.system % 2 === 0 ? event : {...event, x: 2 * center - event.x};
+      if (event.system % 2 === 0) return event;
+      const position = positions.get(event.scoreId);
+      // Never publish a partially mirrored score with stale landing positions.
+      if (!position) throw new Error(`Missing mirrored notehead: ${event.scoreId}`);
+      return {...event, ...position};
     });
     return {...project, svg: new XMLSerializer().serializeToString(root), events};
-  } catch {
+  } catch (error) {
+    console.warn('Serpentine layout could not be applied safely; using the original score.', error);
     return project;
   } finally {
     host.remove();

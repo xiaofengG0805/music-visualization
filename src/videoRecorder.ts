@@ -1,4 +1,5 @@
 import {convertTransparentMov, type TransparentExportFormat} from './transparentMov';
+import {createCanvasCapture,captureDrawnFrame} from './canvasCapture';
 
 export type RecordingState = 'idle' | 'preparing' | 'recording' | 'finalizing' | 'downloaded' | 'canceled' | 'error';
 export type RecorderCallbacks = {onState: (state: RecordingState, message?: string) => void};
@@ -28,7 +29,7 @@ export function recordingQuality(requestedFps = 60, width = 1920, height = 1080)
   return {fps, videoBitsPerSecond: Math.round(baseBitrate * pixelScale)};
 }
 
-export function beginVideoRecording(canvas: HTMLCanvasElement, audio: MediaStream, callbacks: RecorderCallbacks, title = 'score-motion', requestedFps = 60, transparent = false, transparentFormat: TransparentExportFormat = 'hevc') {
+export function beginVideoRecording(canvas: HTMLCanvasElement, audio: MediaStream, callbacks: RecorderCallbacks, title = 'score-motion', requestedFps = 60, transparent = false, transparentFormat: TransparentExportFormat = 'hevc', drawnFrames = false) {
   if (!canvas.captureStream) throw new Error('当前浏览器不支持从画布录制视频。');
   if (!window.MediaRecorder) throw new Error('当前浏览器不支持 MediaRecorder 视频录制。');
   const audioTracks = audio.getAudioTracks();
@@ -41,7 +42,8 @@ export function beginVideoRecording(canvas: HTMLCanvasElement, audio: MediaStrea
   const adaptiveMp4 = 'video/mp4;codecs=avc1,mp4a.40.2';
   if (!transparent && (canvas.width > 1920 || canvas.height > 1080) && MediaRecorder.isTypeSupported(adaptiveMp4)) supported.unshift(adaptiveMp4);
   if (!supported.length) throw new Error(transparent ? '当前浏览器不支持透明 WebM 录制，请使用新版 Chrome，或切换绿幕后录制。' : '当前浏览器没有可用的 MP4 或 WebM 录制格式。');
-  const video = canvas.captureStream(quality.fps);
+  const capture = createCanvasCapture(canvas,quality.fps,drawnFrames);
+  const video = capture.stream;
   const stream = new MediaStream([...video.getVideoTracks(), ...audioTracks]);
   let recorder: MediaRecorder | undefined;
   let cancelled = false;
@@ -56,16 +58,16 @@ export function beginVideoRecording(canvas: HTMLCanvasElement, audio: MediaStrea
       } catch (error) { lastError = error; }
     }
     if (!recorder) {
-      video.getTracks().forEach(track => track.stop());
+      capture.release();
       reject(new Error(`浏览器无法初始化视频编码器：${lastError instanceof Error ? lastError.message : '未知错误'}`));
       callbacks.onState('error', '视频编码器无法启动。');
       return;
     }
     const active = recorder;
     active.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-    active.onerror = () => { callbacks.onState('error', '视频编码中断，请缩短录制时长后重试。'); reject(new Error('视频编码中断。')); };
+    active.onerror = () => { capture.release(); callbacks.onState('error', '视频编码中断，请缩短录制时长后重试。'); reject(new Error('视频编码中断。')); };
     active.onstop = () => { void (async () => {
-      video.getTracks().forEach(track => track.stop());
+      capture.release();
       if (cancelled) { chunks.length = 0; callbacks.onState('canceled', '录制已取消，没有下载文件。'); resolve(); return; }
       const mimeType = active.mimeType || chunks.find(chunk => chunk.type)?.type || '';
       if (!mimeType || !chunks.length) { callbacks.onState('error', '浏览器没有生成可下载的视频数据。'); reject(new Error('没有录制到有效视频数据。')); return; }
@@ -103,9 +105,10 @@ export function beginVideoRecording(canvas: HTMLCanvasElement, audio: MediaStrea
     })(); };
     try {
       active.start(1000);
+      captureDrawnFrame(canvas);
       callbacks.onState('recording', `目标 ${quality.fps} fps · ${transparent ? '结束后自动生成透明 MOV' : active.mimeType || supported[0]}`);
     } catch (error) {
-      video.getTracks().forEach(track => track.stop());
+      capture.release();
       callbacks.onState('error', '无法开始视频录制。');
       reject(error);
     }
