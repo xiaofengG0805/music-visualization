@@ -1,6 +1,7 @@
 node_modules/
 .runtime/
 dist/
+release/
 *.tsbuildinfo
 .analysis/
 examples/summer-local/

@@ -1,7 +1,7 @@
 name: Verify download and startup
 on:
   push:
-    branches: [main]
+    branches: [main, packaging/clean-user-download]
   pull_request:
 permissions:
   contents: read
@@ -55,7 +55,11 @@ jobs:
           curl --fail --silent --show-error --location --retry 2 \
             -H "Authorization: Bearer $DOWNLOAD_TOKEN" \
             "https://api.github.com/repos/$GITHUB_REPOSITORY/zipball/$GITHUB_SHA" -o "$zip"
-          unzip -q "$zip" -d "$base/archive"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            /usr/bin/ditto -x -k "$zip" "$base/archive"
+          else
+            unzip -q "$zip" -d "$base/archive"
+          fi
           set -- "$base/archive/"*
           test "$#" -eq 1
           mv "$1" "$base/解压测试 with spaces"
@@ -96,3 +100,53 @@ jobs:
         if: runner.os == 'Linux'
       - run: npm run test:lyrics
         if: runner.os == 'Linux'
+      - name: Build the clean user download
+        shell: bash
+        run: node scripts/package-release.mjs --out "$RUNNER_TEMP/score-user-release/score-motion-workbench.zip"
+      - name: Verify the extracted user download
+        shell: bash
+        env:
+          WORKBENCH_PORTABLE_NODE: '1'
+          WORKBENCH_BROWSER_TEST: ${{ runner.os == 'Linux' && '1' || '0' }}
+        run: node scripts/test-package.mjs "$RUNNER_TEMP/score-user-release/score-motion-workbench.zip"
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: score-user-download
+          path: ${{ runner.temp }}/score-user-release/score-motion-workbench.zip
+          retention-days: 14
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: score-user-download
+          path: user-download
+      - name: Publish the verified user ZIP
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="workbench-${GITHUB_SHA:0:8}"
+          cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
+          下载下方 score-motion-workbench.zip，完整解压即可使用。
+
+          - Mac：双击 01_启动_Mac.command。
+          - Windows：双击 02_启动_Windows.cmd。
+          - 首次保持联网，操作步骤见 03_先看这里.txt。
+          - 程序文件、示例素材、详细帮助已分类收纳。
+
+          已通过 Mac、Windows、Linux 用户包启动检查。
+          NOTES
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" user-download/score-motion-workbench.zip --clobber
+          else
+            gh release create "$tag" user-download/score-motion-workbench.zip \
+              --target "$GITHUB_SHA" --title '乐谱动画工作台 · 用户版' \
+              --notes-file "$RUNNER_TEMP/release-notes.md" --latest
+          fi

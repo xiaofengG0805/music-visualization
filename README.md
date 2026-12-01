@@ -6,6 +6,23 @@
 
 **想了解工具一路更新了什么？查看 [更新记录](更新记录.md)，按时间回顾功能新增、问题修复和使用方式的变化。**
 
+## 用户版下载
+
+**[下载整理好的用户版 ZIP](https://github.com/xiaofengG0805/music-visualization/releases/latest/download/score-motion-workbench.zip)** · [GitHub 下载页](https://github.com/xiaofengG0805/music-visualization/releases/latest)
+
+解压后，首页只有两个启动文件、一份简短说明和三个分类文件夹：
+
+| 内容 | 用途 |
+| --- | --- |
+| `01_启动_Mac.command` | Mac 双击启动 |
+| `02_启动_Windows.cmd` | Windows 双击启动 |
+| `03_先看这里.txt` | 5 步上手 |
+| `示例素材/` | 可以直接试用的曲谱与 MIDI |
+| `使用帮助/` | 功能说明、启动问题、更新记录 |
+| `app/` | 运行所需的程序文件 |
+
+请保留整个文件夹，首次联网等待自动准备环境。用户版在 Mac、Windows、Linux 检查通过后发布；Linux 可在 `app` 目录运行 `bash scripts/bootstrap.sh`。
+
 ## 主要功能
 
 - 支持 MusicXML、XML、MXL 与 MIDI，可拖到预览区域自动分类，曲谱和 MIDI 齐备后自动生成。
@@ -22,19 +39,21 @@
 
 ## 下载即用（推荐）
 
-在 GitHub 点击 **Code → Download ZIP**，完整解压后：
+推荐下载上方「用户版 ZIP」，完整解压后：
 
 | 系统 | 启动方式 |
 | --- | --- |
-| macOS | 双击 `Start-Mac.command` |
-| Windows | 双击 `Start-Windows.cmd` |
-| Linux | 在项目目录运行 `bash scripts/bootstrap.sh` |
+| macOS | 双击 `01_启动_Mac.command` |
+| Windows | 双击 `02_启动_Windows.cmd` |
+| Linux | 在 `app` 目录运行 `bash scripts/bootstrap.sh` |
 
 首次启动需要联网，启动器会自动准备 Node.js 24 便携环境（已有兼容版本时直接使用）、安装依赖并打开浏览器。无需 Codex、Git、Python、API Key 或管理员权限。后续启动复用已安装的环境。请保留启动窗口，关闭窗口或按 Ctrl+C 停止服务。
 
 完整的新手说明和故障处理见 **[START_HERE.md](START_HERE.md)**。私有仓库的下载者需要先取得访问权限。
 
 ## 开发者启动
+
+开发源码可通过 **Code → Download ZIP** 获取；源码中的启动器为 `Start-Mac.command` / `Start-Windows.cmd`，或使用以下命令。用户版的开发命令需在 `app` 目录执行。
 
 已有 Node.js 24（或 22.12+）时，在包含 `package.json` 的项目目录运行：
 
@@ -97,6 +116,8 @@ npm run build
 npm test -- --run
 npm run preview
 ```
+
+制作同样的用户版压缩包：`npm run package`，输出到 `release/score-motion-workbench.zip`。`node scripts/test-package.mjs` 会解压并验证用户版的文件、启动和播放流程。
 
 生产构建输出在 `dist/`。网页需要通过本地服务打开，不能直接双击 `index.html`。
 
