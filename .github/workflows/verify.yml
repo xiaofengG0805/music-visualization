@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 20
     defaults:
       run:
-        working-directory: ${{ runner.temp }}/music-download/解压测试 with spaces
+        working-directory: download-check/解压测试 with spaces
     steps:
       - uses: actions/checkout@v4
       - name: Download and extract GitHub ZIP on Windows
@@ -27,11 +27,11 @@ jobs:
         shell: powershell
         env:
           DOWNLOAD_TOKEN: ${{ github.token }}
-          DOWNLOAD_TARGET: ${{ runner.temp }}/music-download/解压测试 with spaces
+          DOWNLOAD_TARGET: ${{ github.workspace }}/download-check/解压测试 with spaces
         run: |
           $ErrorActionPreference = 'Stop'
           $ProgressPreference = 'SilentlyContinue'
-          $base = Join-Path $env:RUNNER_TEMP 'music-download'
+          $base = Join-Path $env:GITHUB_WORKSPACE 'download-check'
           $zip = Join-Path $env:RUNNER_TEMP 'workbench-download.zip'
           $unpacked = Join-Path $base 'archive'
           $target = $env:DOWNLOAD_TARGET
@@ -49,7 +49,7 @@ jobs:
         env:
           DOWNLOAD_TOKEN: ${{ github.token }}
         run: |
-          base="$RUNNER_TEMP/music-download"
+          base="$GITHUB_WORKSPACE/download-check"
           zip="$RUNNER_TEMP/workbench-download.zip"
           mkdir -p "$base/archive"
           curl --fail --silent --show-error --location --retry 2 \
