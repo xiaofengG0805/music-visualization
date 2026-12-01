@@ -16,8 +16,52 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ${{ runner.temp }}/music-download/解压测试 with spaces
     steps:
       - uses: actions/checkout@v4
+      - name: Download and extract GitHub ZIP on Windows
+        if: runner.os == 'Windows'
+        working-directory: ${{ github.workspace }}
+        shell: powershell
+        env:
+          DOWNLOAD_TOKEN: ${{ github.token }}
+          DOWNLOAD_TARGET: ${{ runner.temp }}/music-download/解压测试 with spaces
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $base = Join-Path $env:RUNNER_TEMP 'music-download'
+          $zip = Join-Path $env:RUNNER_TEMP 'workbench-download.zip'
+          $unpacked = Join-Path $base 'archive'
+          $target = $env:DOWNLOAD_TARGET
+          $headers = @{Authorization = "Bearer $env:DOWNLOAD_TOKEN"; Accept = 'application/vnd.github+json'}
+          Invoke-WebRequest -UseBasicParsing -Headers $headers "https://api.github.com/repos/$env:GITHUB_REPOSITORY/zipball/$env:GITHUB_SHA" -OutFile $zip
+          Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
+          $folders = @(Get-ChildItem -LiteralPath $unpacked -Directory)
+          if ($folders.Count -ne 1) { throw 'Unexpected archive structure.' }
+          Move-Item -LiteralPath $folders[0].FullName -Destination $target
+          if ((Test-Path (Join-Path $target 'node_modules')) -or (Test-Path (Join-Path $target '.runtime'))) { throw 'Archive is not clean.' }
+      - name: Download and extract GitHub ZIP on Mac and Linux
+        if: runner.os != 'Windows'
+        working-directory: ${{ github.workspace }}
+        shell: bash
+        env:
+          DOWNLOAD_TOKEN: ${{ github.token }}
+        run: |
+          base="$RUNNER_TEMP/music-download"
+          zip="$RUNNER_TEMP/workbench-download.zip"
+          mkdir -p "$base/archive"
+          curl --fail --silent --show-error --location --retry 2 \
+            -H "Authorization: Bearer $DOWNLOAD_TOKEN" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/zipball/$GITHUB_SHA" -o "$zip"
+          unzip -q "$zip" -d "$base/archive"
+          set -- "$base/archive/"*
+          test "$#" -eq 1
+          mv "$1" "$base/解压测试 with spaces"
+          test ! -d "$base/解压测试 with spaces/node_modules"
+          test ! -d "$base/解压测试 with spaces/.runtime"
+          test -x "$base/解压测试 with spaces/Start-Mac.command"
       - name: Windows first launch with portable runtime
         if: runner.os == 'Windows'
         shell: cmd
@@ -29,14 +73,19 @@ jobs:
         shell: bash
         env:
           WORKBENCH_PORTABLE_NODE: '1'
-        run: bash scripts/bootstrap.sh --check
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            ./Start-Mac.command --check
+          else
+            bash scripts/bootstrap.sh --check
+          fi
       - name: Add portable runtime to PATH
         shell: bash
         run: |
           if [[ "$RUNNER_OS" == Windows ]]; then
-            echo "$GITHUB_WORKSPACE/.runtime/node" >> "$GITHUB_PATH"
+            cygpath -w "$PWD/.runtime/node" >> "$GITHUB_PATH"
           else
-            echo "$GITHUB_WORKSPACE/.runtime/node/bin" >> "$GITHUB_PATH"
+            echo "$PWD/.runtime/node/bin" >> "$GITHUB_PATH"
           fi
       - run: npm run build
       - run: npm test -- --run
