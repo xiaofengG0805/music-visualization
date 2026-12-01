@@ -1,4 +1,5 @@
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 function Test-Node($Exe) {
