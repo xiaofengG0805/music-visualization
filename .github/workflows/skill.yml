@@ -1,0 +1,88 @@
+name: Verify and publish Skill
+on:
+  push:
+    branches: [main]
+    paths: ['skills/**', 'scripts/*skill*', '.github/workflows/skill.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run package:skill
+      - name: Download and install the pinned public product
+        run: node skills/score-motion-workbench/scripts/workbench.mjs install --dest .analysis/skill-ci-install
+      - name: Verify ZIP safety and modification protection
+        env:
+          WORKBENCH_TEST_ARCHIVE: ${{ github.workspace }}/.analysis/skill-ci-install/cache/workbench-939fefbb.zip
+        run: npm run test:skill
+      - name: Prepare through the Mac or Linux portable runtime entry
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          WORKBENCH_SKILL_FORCE_NODE: '1'
+          WORKBENCH_SKILL_RUNTIME: ${{ github.workspace }}/.analysis/skill-node/node24
+        run: bash skills/score-motion-workbench/scripts/bootstrap.sh prepare --dest .analysis/skill-ci-install --timeout 300
+      - name: Prepare through the Windows portable runtime entry
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          WORKBENCH_SKILL_FORCE_NODE: '1'
+          WORKBENCH_SKILL_RUNTIME: ${{ github.workspace }}/.analysis/skill-node/node24
+        run: |
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File skills/score-motion-workbench/scripts/bootstrap.ps1 prepare --dest .analysis/skill-ci-install --timeout 300
+          exit $LASTEXITCODE
+      - run: node scripts/test-skill-startup.mjs .analysis/skill-ci-install
+      - name: Import score and MIDI, generate animation and play in Chrome
+        if: runner.os == 'Linux'
+        working-directory: .analysis/skill-ci-install/releases/workbench-939fefbb/乐谱动画工作台/app
+        env:
+          WORKBENCH_BROWSER_TEST: '1'
+        run: node scripts/test-startup.mjs
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: score-motion-workbench-skill
+          path: release/score-motion-workbench.skill.zip
+          retention-days: 30
+  publish:
+    needs: verify
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: score-motion-workbench-skill
+          path: skill-download
+      - name: Publish a separate Skill release after all three systems pass
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="skill-v1.0.0-${GITHUB_SHA:0:8}"
+          cat > "$RUNNER_TEMP/skill-notes.md" <<'NOTES'
+          下载 score-motion-workbench.skill.zip，交给支持本地 Skill 的电脑 Agent 安装。
+
+          安装后说：使用 score-motion-workbench，帮我安装并启动乐谱可视化工作台。
+
+          Skill 自动获取并校验固定版本的完整程序；首次需联网，无需 GitHub 登录。
+          透明 MOV 仍需本机 FFmpeg 及相应系统编码器。
+          本次 Skill 已通过 Mac、Windows、Linux 的下载安装和启动检查。
+          NOTES
+          gh release create "$tag" skill-download/score-motion-workbench.skill.zip \
+            --target "$GITHUB_SHA" --title '乐谱可视化 · Skill 1.0.0' \
+            --notes-file "$RUNNER_TEMP/skill-notes.md" --latest=false

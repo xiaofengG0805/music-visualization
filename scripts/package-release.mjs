@@ -45,6 +45,10 @@ for (const name of ['使用说明.md', '功能说明.md', 'START_HERE.md', '更�
   manifest.push({path, sha256: createHash('sha256').update(bytes).digest('hex'), mode: 0o100644});
 }
 for (const name of ['practice.musicxml', 'practice.mid', 'practice.mxl']) await add(`examples/${name}`, `示例素材/${name}`);
+// Changelog entries can link to supporting Markdown documents.
+for (const name of await readdir(join(root, 'docs'))) {
+  if (name.endsWith('.md')) await add(`docs/${name}`, `使用帮助/docs/${name}`);
+}
 const metadata = new TextEncoder().encode(JSON.stringify({format: 1, files: manifest}, null, 2));
 files[prefix + 'app/package-manifest.json'] = [metadata, {os: 3, attrs: (0o100644 << 16) >>> 0, level: 6}];
 await mkdir(dirname(output), {recursive: true});

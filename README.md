@@ -8,6 +8,8 @@
 
 ## 用户版下载
 
+**想通过 AI 一句话安装？使用 [乐谱可视化 Skill](skills/score-motion-workbench/SKILL.md)，详见 [Skill 使用说明](docs/Skill使用说明.md)。** Skill 自动获取并校验固定版本的完整工具，准备环境后在本机启动；无需 GitHub 登录。
+
 **[下载整理好的用户版 ZIP](https://github.com/xiaofengG0805/music-visualization/releases/latest/download/score-motion-workbench.zip)** · [GitHub 下载页](https://github.com/xiaofengG0805/music-visualization/releases/latest)
 
 解压后，首页只有两个启动文件、一份简短说明和三个分类文件夹：

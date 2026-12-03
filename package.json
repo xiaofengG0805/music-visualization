@@ -8,6 +8,8 @@
     "start": "node scripts/start.mjs",
     "setup": "node scripts/start.mjs --check",
     "package": "node scripts/package-release.mjs",
+    "package:skill": "node scripts/package-skill.mjs",
+    "test:skill": "node --test scripts/test-skill.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 127.0.0.1",
