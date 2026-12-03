@@ -1,5 +1,7 @@
 # 通过 Skill 使用乐谱可视化
 
+[下载 Skill ZIP](https://github.com/xiaofengG0805/music-visualization/releases/download/skill-v1.0.0-7223f862/score-motion-workbench.skill.zip)（约 18 KB）。
+
 1. 把 `score-motion-workbench.skill.zip` 交给电脑上的 AI Agent，说「帮我安装这个 Skill」。
 2. 安装后说：**「使用 score-motion-workbench，帮我安装并启动乐谱可视化工作台。」**
 3. 第一次保持联网，等待程序与依赖准备完成，打开返回的本机地址。

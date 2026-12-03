@@ -8,7 +8,7 @@
 
 ## 用户版下载
 
-**想通过 AI 一句话安装？使用 [乐谱可视化 Skill](skills/score-motion-workbench/SKILL.md)，详见 [Skill 使用说明](docs/Skill使用说明.md)。** Skill 自动获取并校验固定版本的完整工具，准备环境后在本机启动；无需 GitHub 登录。
+**想通过 AI 一句话安装？[下载乐谱可视化 Skill ZIP](https://github.com/xiaofengG0805/music-visualization/releases/download/skill-v1.0.0-7223f862/score-motion-workbench.skill.zip)，详见 [Skill 使用说明](docs/Skill使用说明.md)。** Skill 自动获取并校验固定版本的完整工具，准备环境后在本机启动；无需 GitHub 登录。
 
 **[下载整理好的用户版 ZIP](https://github.com/xiaofengG0805/music-visualization/releases/latest/download/score-motion-workbench.zip)** · [GitHub 下载页](https://github.com/xiaofengG0805/music-visualization/releases/latest)
 
@@ -51,7 +51,7 @@
 
 首次启动需要联网，启动器会自动准备 Node.js 24 便携环境（已有兼容版本时直接使用）、安装依赖并打开浏览器。无需 Codex、Git、Python、API Key 或管理员权限。后续启动复用已安装的环境。请保留启动窗口，关闭窗口或按 Ctrl+C 停止服务。
 
-完整的新手说明和故障处理见 **[START_HERE.md](START_HERE.md)**。私有仓库的下载者需要先取得访问权限。
+完整的新手说明和故障处理见 **[START_HERE.md](START_HERE.md)**。本仓库现已公开，下载无需登录 GitHub。
 
 ## 开发者启动
 
