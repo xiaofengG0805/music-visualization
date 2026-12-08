@@ -19,7 +19,7 @@ export function LightScoreStage({project, timeRef, readPlaybackTime, settings, r
     if(!holder)return;
     let cancelled=false,frame=0;
     let stage:Awaited<ReturnType<typeof createStage>>|undefined;
-    let previousSettings:typeof settings|undefined,previousTime=NaN,previousSize='';
+    let previousSettings:typeof settings|undefined,previousTime=NaN,previousSize='',previousBackground=-1;
     let endReachedAt:number|null=null,frameStart=0,frameCount=0,nextCaptureFrame=NaN;
     let viewportWidth=holder.clientWidth,viewportHeight=holder.clientHeight;
     const staffIds=[...new Set(project.events.map(event=>event.staff))];
@@ -46,21 +46,25 @@ export function LightScoreStage({project, timeRef, readPlaybackTime, settings, r
       const time=visualTime(playback,project.duration,s.visualOffsetMs,tail);
       const size=outputSize(),sizeKey=`${size.width}:${size.height}:${size.pixelRatio}`;
       const changed=previousSettings!==s;
+      const backgroundChanged=previousBackground!==stage.backgroundRevision;
       if(changed){
+        stage.setPaperColor(s.lightPaperColor ?? 'lavender');
+        stage.setBackground(s.lightBackgroundImage?.dataUrl, s.lightBackgroundDim ?? 25);
         stage.setSize(BALL_RADIUS*(s.lightBallSize??100)/100);
         stage.setColors(Object.fromEntries(staffIds.map(staff=>[staff,lightStaffColor(staff,staffIds.length,s)])));
         stage.setDepth(s.lightDepth!==false);stage.setBloom(s.lightBloom!==false);
         stage.setStrength(s.lightStrength??.65);stage.setMotion(s.lightMotion??.55);
         stage.setLongBounceSpeed(s.lightLongBounceSpeed??100);
         stage.setLineTransition(s.lightLineTransition??'gentle-flight',s.lightLineMotion??40);
+        stage.setCameraAngles(s.lightCameraElevation,s.lightCameraRotation);
         stage.setCameraDistance(s.lightCameraDistance??1);
       }
-      if(changed||time!==previousTime||sizeKey!==previousSize||value.recordingCapture){
+      if(changed||backgroundChanged||time!==previousTime||sizeKey!==previousSize||value.recordingCapture){
         const delta=time-previousTime;
         stage.render(time,previousSize!==sizeKey||!Number.isFinite(previousTime)||Math.abs(delta)>.25,
           delta>0&&delta<=.1?Math.min(1/30,delta):0);
         captureDrawnFrame(stage.canvas);
-        previousSettings=s;previousTime=time;previousSize=sizeKey;
+        previousBackground=stage.backgroundRevision;previousSettings=s;previousTime=time;previousSize=sizeKey;
         if(value.recordingCapture){
           nextCaptureFrame=pacing?.nextAt??NaN;
           frameStart||=now;frameCount++;

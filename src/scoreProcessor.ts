@@ -6,6 +6,7 @@ import type {Activation, ScoreProject} from './types';
 import {beamLevel, planMissingBeams} from './scoreBeaming';
 import type {BeamNote} from './scoreBeaming';
 import {alignChineseLyrics, CHINESE_LYRIC_OPTIONS, prepareChineseLyrics} from './scoreLyrics';
+import {scorePlaybackEvents} from './scorePlayback';
 
 type ScoreNote = PianoScoreNote & {duration: number};
 type Geometry = {x: number; y: number; system: number};
@@ -125,7 +126,7 @@ function identifyNotes(xml: string) {
     pianoPartName, staffLabels, bassStaffs, partChannels};
 }
 
-async function engrave(xml: string) {
+async function engrave(xml: string, generatePlayback: boolean) {
   const {default: createModule} = await import('verovio/wasm');
   const {VerovioToolkit} = await import('verovio/esm');
   const toolkit = new VerovioToolkit(await createModule());
@@ -185,7 +186,9 @@ async function engrave(xml: string) {
     }
     if (!pages.length) throw new Error('排版后没有可显示的谱面。');
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${maxWidth} ${height}" width="${maxWidth}" height="${height}"><rect width="${maxWidth}" height="${height}" fill="#d9d4cb"/>${pages.join('')}</svg>`;
-    return {svg, width: maxWidth, height, pageCount: toolkit.getPageCount()};
+    const playback = generatePlayback ? {midi: toolkit.renderToMIDI(),
+      timemap: toolkit.renderToTimemap(), expansion: toolkit.renderToExpansionMap()} : undefined;
+    return {svg, width: maxWidth, height, pageCount: toolkit.getPageCount(), playback};
   }
   throw new Error('无法完成歌词排版。');
 }
@@ -214,21 +217,24 @@ function measureGeometry(svg: string) {
   } finally { host.remove(); }
 }
 
-export async function processFiles(scoreFile: File, midiFile: File, onStep: (s: string) => void): Promise<ScoreProject> {
-  onStep('解析 MXL / MusicXML');
+export async function processFiles(scoreFile: File, midiFile: File | null, onStep: (s: string) => void | Promise<void>): Promise<ScoreProject> {
+  await onStep('解析 MXL / MusicXML');
   const identified = identifyNotes(await readScore(scoreFile));
-  onStep('Verovio 排版真实谱面');
-  const engraved = await engrave(identified.xml);
-  onStep('测量真实符头坐标');
+  await onStep('Verovio 排版真实谱面');
+  const engraved = await engrave(identified.xml, !midiFile);
+  await onStep('测量真实符头坐标');
   const geometry = measureGeometry(engraved.svg);
   if (!geometry.size) throw new Error('谱面已生成，但没有测到符头坐标。');
-  onStep('读取 MIDI 并匹配音符');
-  const midi = new Midi(await midiFile.arrayBuffer());
+  await onStep(midiFile ? '读取 MIDI 并匹配音符' : '生成曲谱演奏并匹配音符');
+  const generated = engraved.playback;
+  const midi = new Midi(midiFile ? await midiFile.arrayBuffer()
+    : Uint8Array.from(atob(generated!.midi), character => character.charCodeAt(0)).buffer);
   const candidates = midi.tracks.map((track, trackIndex) => ({
     name: track.name.replace(/\0/g, '').trim(), instrument: track.instrument.name,
     program: track.instrument.number, notes: track.notes.length, track, trackIndex,
   }));
-  const pianoTracks = selectScoreTracks(candidates, identified.partCount, identified.pianoPartName);
+  const pianoTracks = generated ? candidates.filter(candidate => candidate.notes > 0)
+    : selectScoreTracks(candidates, identified.partCount, identified.pianoPartName);
   if (!pianoTracks.length) throw new Error('MIDI 中没有与曲谱对应的可播放音轨。');
   const midiNotes: PianoMidiNote[] = pianoTracks.flatMap(({track, trackIndex, name}) => track.notes.map((note, noteIndex) => ({
     id: `midi-${trackIndex}-${noteIndex}`, time: note.time, duration: note.duration,
@@ -242,51 +248,58 @@ export async function processFiles(scoreFile: File, midiFile: File, onStep: (s: 
     })(),
   })));
   identified.notes.sort((a, b) => a.beat - b.beat || a.pitch - b.pitch);
-  const normalizedMidi = collapseDuplicatePianoOnsets(identified.notes, inferStaffHints(identified.notes, midiNotes));
-  const mapping = matchPianoNotes(identified.notes, normalizedMidi.notes, 0.8);
+  const normalizedMidi = generated ? {notes: midiNotes, duplicates: 0}
+    : collapseDuplicatePianoOnsets(identified.notes, inferStaffHints(identified.notes, midiNotes));
+  const mapping = generated ? {matches: [], unmatched: 0}
+    : matchPianoNotes(identified.notes, normalizedMidi.notes, 0.8);
   const events: Activation[] = [];
   let unmatched = mapping.unmatched;
-  for (const {score: target, midi: midiNote} of mapping.matches) {
-    const position = geometry.get(target.id);
-    if (!position) { unmatched++; continue; }
-    events.push({eventId: midiNote.id, scoreId: target.id, time: midiNote.time, duration: midiNote.duration,
-      pitch: midiNote.pitch, velocity: midiNote.velocity, staff: target.staff, x: position.x, y: position.y,
-      system: position.system, kind: 'attack'});
-  }
-  // Coalesced same-part unisons and written tie continuations receive their own
-  // visual landings, without duplicating MIDI audio attacks.
-  const secondsAt = (beat: number) => midi.header.ticksToSeconds(Math.round(beat * midi.header.ppq));
-  const mappedByScore = new Map(events.map(event => [event.scoreId, event]));
-  for (const {score: target, midi: midiNote} of missingUnisonLandings(identified.notes, mapping.matches)) {
-    const position = geometry.get(target.id);
-    if (!position) continue;
-    const duration = Math.max(0, secondsAt(target.beat + target.duration) - secondsAt(target.beat));
-    const event: Activation = {eventId: `visual-${target.id}`, scoreId: target.id, time: midiNote.time,
-      duration, pitch: target.pitch, velocity: midiNote.velocity, staff: target.staff, x: position.x, y: position.y,
-      system: position.system, kind: 'attack', visualOnly: true};
-    events.push(event);
-    mappedByScore.set(target.id, event);
-  }
-  const activeTies = new Map<string, {score: ScoreNote; event: Activation}>();
-  for (const target of identified.notes) {
-    if (target.grace) continue;
-    const key = `${target.partId}:${target.staff}:${target.pitch}`;
-    if (target.tieStop) {
-      const previous = activeTies.get(key);
+  if (generated) {
+    events.push(...scorePlaybackEvents(identified.notes, geometry, generated.timemap, generated.expansion));
+    unmatched = 0;
+  } else {
+    for (const {score: target, midi: midiNote} of mapping.matches) {
       const position = geometry.get(target.id);
-      if (previous && position) {
-        const time = previous.event.time + secondsAt(target.beat) - secondsAt(previous.score.beat);
-        const duration = Math.max(0, secondsAt(target.beat + target.duration) - secondsAt(target.beat));
-        const event: Activation = {eventId: `visual-${target.id}`, scoreId: target.id, time, duration,
-          pitch: target.pitch, velocity: previous.event.velocity, staff: target.staff, x: position.x, y: position.y,
-          system: position.system, kind: 'sustain', visualOnly: true};
-        events.push(event);
-        mappedByScore.set(target.id, event);
+      if (!position) { unmatched++; continue; }
+      events.push({eventId: midiNote.id, scoreId: target.id, time: midiNote.time, duration: midiNote.duration,
+        pitch: midiNote.pitch, velocity: midiNote.velocity, staff: target.staff, x: position.x, y: position.y,
+        system: position.system, kind: 'attack'});
+    }
+    // Coalesced same-part unisons and written tie continuations receive their own
+    // visual landings, without duplicating MIDI audio attacks.
+    const secondsAt = (beat: number) => midi.header.ticksToSeconds(Math.round(beat * midi.header.ppq));
+    const mappedByScore = new Map(events.map(event => [event.scoreId, event]));
+    for (const {score: target, midi: midiNote} of missingUnisonLandings(identified.notes, mapping.matches)) {
+      const position = geometry.get(target.id);
+      if (!position) continue;
+      const duration = Math.max(0, secondsAt(target.beat + target.duration) - secondsAt(target.beat));
+      const event: Activation = {eventId: `visual-${target.id}`, scoreId: target.id, time: midiNote.time,
+        duration, pitch: target.pitch, velocity: midiNote.velocity, staff: target.staff, x: position.x, y: position.y,
+        system: position.system, kind: 'attack', visualOnly: true};
+      events.push(event);
+      mappedByScore.set(target.id, event);
+    }
+    const activeTies = new Map<string, {score: ScoreNote; event: Activation}>();
+    for (const target of identified.notes) {
+      if (target.grace) continue;
+      const key = `${target.partId}:${target.staff}:${target.pitch}`;
+      if (target.tieStop) {
+        const previous = activeTies.get(key);
+        const position = geometry.get(target.id);
+        if (previous && position) {
+          const time = previous.event.time + secondsAt(target.beat) - secondsAt(previous.score.beat);
+          const duration = Math.max(0, secondsAt(target.beat + target.duration) - secondsAt(target.beat));
+          const event: Activation = {eventId: `visual-${target.id}`, scoreId: target.id, time, duration,
+            pitch: target.pitch, velocity: previous.event.velocity, staff: target.staff, x: position.x, y: position.y,
+            system: position.system, kind: 'sustain', visualOnly: true};
+          events.push(event);
+          mappedByScore.set(target.id, event);
+        }
+        if (!target.tieStart) activeTies.delete(key);
+      } else if (target.tieStart) {
+        const event = mappedByScore.get(target.id);
+        if (event) activeTies.set(key, {score: target, event});
       }
-      if (!target.tieStart) activeTies.delete(key);
-    } else if (target.tieStart) {
-      const event = mappedByScore.get(target.id);
-      if (event) activeTies.set(key, {score: target, event});
     }
   }
   events.sort((a, b) => a.time - b.time || a.staff - b.staff);
@@ -320,5 +333,6 @@ export async function processFiles(scoreFile: File, midiFile: File, onStep: (s: 
     pianoPartName: identified.pianoPartName, pianoTrackNames: pianoTracks.map(track => track.name || track.instrument),
     pianoMatchedCount: events.filter(event => !event.visualOnly).length, midiTrackCount: midi.tracks.length, duplicateMidiCount: normalizedMidi.duplicates,
     soundingTrackCount: midi.tracks.filter(track => track.notes.length > 0).length,
-    staffLabels: identified.staffLabels, bassStaffs: identified.bassStaffs};
+    staffLabels: identified.staffLabels, bassStaffs: identified.bassStaffs,
+    ...(generated ? {generatedMidiBase64: generated.midi} : {})};
 }

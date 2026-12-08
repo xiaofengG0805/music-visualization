@@ -1,13 +1,18 @@
-import {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ExampleLibrary} from './ExampleLibrary';
+import {LightBackgroundControls, loadLastBackground, saveLastBackground} from './LightBackgroundControls';
 import {ControlTabs} from './ControlTabs';
+import {UiFeedback} from './UiFeedback';
+import {RemoveButton} from './RemoveButton';
+import {CollapsibleGroup, InkSwitch, Slider, VoiceColorPicker} from './MotionControls';
 import type {ExampleSnapshot} from './exampleStorage';
 import {processFiles} from './scoreProcessor';
+import {generatedMidiFile} from './scorePlayback';
 import {applyScoreDirection, withoutScorePaper} from './scoreLayout';
 import {ScoreStage} from './ScoreStage';
 import {LightScoreStage} from './LightScoreStage';
+import {DEFAULT_ELEVATION, DEFAULT_ROTATION, normalizeElevation, normalizeRotation} from './lightScore/cameraAngles';
 import {lineEntries} from './lightScore/lineTransition';
-import {BALL_COLORS} from './lightScore/palettes';
 import {lightStaffColor,normalizeLongBounceSpeed,normalizeLineTransition,normalizeLineMotion} from './lightScore/settings';
 import {staffColor} from './staffDisplay';
 import {EnsembleAudio} from './ensembleAudio';
@@ -190,7 +195,7 @@ function IconAudio() {
 function IconCheck() {
   return (
     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="20 6 9 17 4 12" />
+      <polyline pathLength="1" points="20 6 9 17 4 12" />
     </svg>
   );
 }
@@ -216,59 +221,37 @@ function importKind(file: File): ImportKind | null {
   return null;
 }
 
-function FileSlot({
-  label,
-  hint,
-  accept,
-  file,
-  icon,
-  onChange,
-  disabled = false,
-}: {
+function FileSlot({label, kind, hint, accept, file, icon, onChange, removable = false, disabled = false}: {
   label: string;
+  kind: string;
   hint: string;
   accept: string;
   file: File | null;
   icon: React.ReactNode;
   onChange: (file: File | null) => void;
+  removable?: boolean;
   disabled?: boolean;
 }) {
-  return (
-    <label className={`file-slot ${file ? 'has-file' : ''} ${disabled ? 'is-disabled' : ''}`}>
-      <span className="file-icon-box" key={file ? `${file.name}-${file.size}-${file.lastModified}` : 'empty'}>{file ? <IconCheck /> : icon}</span>
-      <span className="file-copy">
-        <strong title={file ? file.name : label}>{file ? file.name : label}</strong>
-        <small>{file ? `${(file.size / 1024).toFixed(1)} KB · 点击替换` : hint}</small>
+  const input = useRef<HTMLInputElement>(null);
+  const [selectionRevision, setSelectionRevision] = useState(0);
+  const selectionKey = file ? `${file.name}-${file.size}-${file.lastModified}-${selectionRevision}` : 'empty';
+  return <div className={`file-slot compact-file-slot ${file ? 'has-file' : ''} ${disabled ? 'is-disabled' : ''}`}>
+    <span className="file-selection-flash" key={`flash-${selectionKey}`} aria-hidden="true" />
+    <button type="button" className="file-select" disabled={disabled} aria-label={`${file ? '替换' : '选择'}${label}`}
+      title={file ? file.name : hint} onClick={() => input.current?.click()}>
+      <span className="file-icon-box" key={selectionKey} aria-hidden="true">{file ? <IconCheck /> : icon}</span>
+      <span className="file-copy" key={`copy-${selectionKey}`}>
+        <small>{kind}</small><strong>{file ? file.name : label}</strong>
       </span>
-      <input type="file" accept={accept} aria-label={label} disabled={disabled} onChange={event => { const file = event.currentTarget.files?.[0] || null; event.currentTarget.value = ''; onChange(file); }} />
-    </label>
-  );
+      <span className="file-action-label">{file ? '替换' : '选择'}</span>
+    </button>
+    {file && removable && <RemoveButton className="file-remove" disabled={disabled}
+      label={`移除${kind}`} onClick={() => onChange(null)} />}
+    <input ref={input} type="file" hidden accept={accept} aria-label={label} disabled={disabled}
+      onChange={event => {const selected = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if(selected){setSelectionRevision(value => value + 1); onChange(selected);}}} />
+  </div>;
 }
 
-function CollapsibleGroup({title, summary, defaultOpen = false, open: controlledOpen, onOpenChange, children}: {
-  title: string;
-  summary?: string;
-  defaultOpen?: boolean;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-  children: React.ReactNode;
-}) {
-  const [internalOpen, setInternalOpen] = useState(defaultOpen);
-  const open = controlledOpen ?? internalOpen;
-  const bodyId = useId();
-  return (
-    <section className="inspector-group">
-      <button type="button" className="group-title-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => { setInternalOpen(!open); onOpenChange?.(!open); }}>
-        <span className="group-title">{title}</span>
-        {summary && <span className="group-summary">{summary}</span>}
-        <span className="group-chevron" aria-hidden="true">▾</span>
-      </button>
-      <div id={bodyId} className={`group-reveal${open ? ' is-open' : ''}`} inert={!open} aria-hidden={!open}>
-        <div className="group-reveal-clip"><div className="group-body">{children}</div></div>
-      </div>
-    </section>
-  );
-}
 
 export default function App() {
   const [project, setProject] = useState<ScoreProject | null>(null);
@@ -283,6 +266,20 @@ export default function App() {
       return defaults;
     }
   });
+  const [backgroundRestored, setBackgroundRestored] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const initialSettings = settingsRef.current;
+    loadLastBackground().then(image => {
+      if (active) setSettings(previous => previous === initialSettings ? {...previous, lightBackgroundImage: image} : previous);
+    }).catch(() => {}).finally(() => { if (active) setBackgroundRestored(true); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (backgroundRestored) void saveLastBackground(settings.lightBackgroundImage).catch(() => {
+      setError('背景可继续使用，但未能记住图片；可保存到示例库保留。');
+    });
+  }, [backgroundRestored, settings.lightBackgroundImage]);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [status, setStatus] = useState('等待载入乐谱');
@@ -296,7 +293,7 @@ export default function App() {
   const [dropNotice, setDropNotice] = useState<{message: string; error?: boolean} | null>(null);
   const dragDepth = useRef(0);
   const processingRef = useRef(false);
-  const pendingSelectionRef = useRef<{score: File; midi: File; audio: File | null} | null>(null);
+  const pendingSelectionRef = useRef<{score: File; midi: File | null; audio: File | null} | null>(null);
   const selectedFilesRef = useRef<FileSelection>({score: scoreFile, midi: midiFile, audio: audioFile});
   selectedFilesRef.current = {score: scoreFile, midi: midiFile, audio: audioFile};
   const [canvasReady, setCanvasReady] = useState(false);
@@ -318,17 +315,20 @@ export default function App() {
   settingsRef.current = settings;
   const projectRef = useRef(project);
   projectRef.current = project;
+  const playbackMidi = useMemo(() => project?.generatedMidiBase64
+    ? generatedMidiFile(project.generatedMidiBase64, project.title) : midiFile,
+  [project, midiFile]);
 
   useEffect(() => {
     // Keep drag feedback immediate; save once the adjustment has settled.
     const task = window.setTimeout(() => {
-      localStorage.setItem('score-motion-settings-v3', JSON.stringify(settings));
+      localStorage.setItem('score-motion-settings-v3', JSON.stringify({...settings, lightBackgroundImage: undefined}));
     }, 180);
     return () => window.clearTimeout(task);
   }, [settings]);
 
   useEffect(() => {
-    const flush = () => localStorage.setItem('score-motion-settings-v3', JSON.stringify(settingsRef.current));
+    const flush = () => localStorage.setItem('score-motion-settings-v3', JSON.stringify({...settingsRef.current, lightBackgroundImage: undefined}));
     const onVisibility = () => { if (document.visibilityState === 'hidden') flush(); };
     window.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', onVisibility);
@@ -428,7 +428,7 @@ export default function App() {
       const audioTime = synthRef.current?.currentTime;
       const after = Math.min(
         current.duration,
-        audioTime !== null && audioTime !== undefined
+        synthRef.current?.ended ? current.duration : audioTime !== null && audioTime !== undefined
           ? audioTime
           : before + Math.min((now - last) / 1000, .1) * settingsRef.current.speed
       );
@@ -479,8 +479,9 @@ export default function App() {
   };
 
   const prepareAudio = async (bus: EnsembleAudio) => {
-    const useFullMidi = import.meta.env.DEV && !!project && !!midiFile && !audioFile;
-    if (useFullMidi) await bus.loadMidi(midiFile!);
+    const useFullMidi = !!project && !!playbackMidi && !audioFile;
+    await bus.resume();
+    if (useFullMidi) await bus.loadMidi(playbackMidi!);
     if (audioRef.current) bus.attachMediaElement(audioRef.current);
     return useFullMidi;
   };
@@ -662,7 +663,7 @@ export default function App() {
     recorderRef.current?.cancel();
   };
 
-  const processSelection = async (score: File, midi: File, audio: File | null) => {
+  const processSelection = async (score: File, midi: File | null, audio: File | null) => {
     if (recordingRef.current) return;
     if (processingRef.current) {
       pendingSelectionRef.current = {score, midi, audio};
@@ -680,15 +681,17 @@ export default function App() {
     setMidiFile(midi);
     setAudioFile(audio);
     try {
-      const result = await processFiles(score, midi, message => {
+      const result = await processFiles(score, midi, async message => {
         if (pendingSelectionRef.current) return;
         const step = message.includes('匹配') ? 2 : message.includes('排版') || message.includes('坐标') ? 1 : 0;
         setGenerationStep(step);
         setStatus(['正在读取曲谱', '正在排版乐谱', '正在匹配音符'][step]);
+        // Give React and the browser a paint before synchronous WASM work.
+        await new Promise<void>(resolve => window.setTimeout(resolve, 16));
       });
       const soundDuration = await audioDuration(audio);
       if (pendingSelectionRef.current) return;
-      setProject({...result, duration: Math.max(result.duration, soundDuration)});
+      setProject({...result, duration: soundDuration || result.duration});
       setFileGroupOpen(false);
       const duplicateHint = result.duplicateMidiCount
         ? ` · 已合并 ${result.duplicateMidiCount} 个同音同时重复起音`
@@ -696,7 +699,7 @@ export default function App() {
       setStatus(
         (result.unmatched || (result.scoreCount ?? 0) > (result.scoreMatchedCount ?? 0))
           ? `声部映射 ${result.pianoMatchedCount || 0}/${result.midiCount} · MIDI ${result.unmatched} 音未匹配 · 谱面 ${(result.scoreCount ?? 0) - (result.scoreMatchedCount ?? 0)} 音未匹配${duplicateHint}`
-          : `声部映射完成 · 全曲已就绪${duplicateHint}`
+          : `${midi ? '声部映射完成' : '曲谱演奏已生成'} · ${audio ? '使用演奏音频' : '使用内置音源'}${duplicateHint}`
       );
       setDropNotice(previous => previous ? {...previous, message: previous.message.replace('正在生成动画', '动画已就绪')} : null);
     } catch (cause) {
@@ -716,7 +719,7 @@ export default function App() {
 
   const load = () => {
     setDropNotice(null);
-    if (scoreFile && midiFile) void processSelection(scoreFile, midiFile, audioFile);
+    if (scoreFile) void processSelection(scoreFile, midiFile, audioFile);
   };
 
   const readExample = async (file: File): Promise<ExampleSnapshot> => {
@@ -816,8 +819,9 @@ export default function App() {
     }
     const selected = selectedFilesRef.current;
     const nextScore = incoming.score || selected.score;
-    const nextMidi = incoming.midi || selected.midi;
-    const nextAudio = incoming.audio || selected.audio;
+    const replacingScore = !!incoming.score && !!selected.score && incoming.score !== selected.score;
+    const nextMidi = incoming.midi || (replacingScore ? null : selected.midi);
+    const nextAudio = incoming.audio || (replacingScore ? null : selected.audio);
     selectedFilesRef.current = {score: nextScore, midi: nextMidi, audio: nextAudio};
     setScoreFile(nextScore);
     setMidiFile(nextMidi);
@@ -825,10 +829,10 @@ export default function App() {
     setPanelOpen(true);
     setFileGroupOpen(true);
     setError('');
-    const missing = [!nextScore && '曲谱', !nextMidi && 'MIDI'].filter(Boolean);
+    const missing = [!nextScore && '曲谱'].filter(Boolean);
     const message = `已载入${kinds.map(kind => labels[kind]).join('、')}${missing.length ? `，再拖入${missing.join('和')}即可生成动画` : '，正在生成动画'}`;
     setDropNotice({message: message + (unsupported.length ? `；已忽略不支持的文件：${unsupported.join('、')}` : '')});
-    if (nextScore && nextMidi) void processSelection(nextScore, nextMidi, nextAudio);
+    if (nextScore) void processSelection(nextScore, nextMidi, nextAudio);
     else setStatus('文件已载入 · 等待补齐');
   };
 
@@ -854,8 +858,8 @@ export default function App() {
                 </svg>
               </div>
               <div className="gallery-wordmark">
-                <h1>黑白画廊</h1>
-                <span>SCORE MOTION STUDIO</span>
+                <h1>音乐可视化</h1>
+                <span>Music Visualization</span>
               </div>
             </div>
             <div className="workspace-actions">
@@ -940,8 +944,8 @@ export default function App() {
                   <path d="M7 32h12M25 32h12" strokeWidth=".8" />
                 </svg>
                 <p>将文件拖到这里</p>
-                <span>曲谱 / MIDI / MP3，自动放入右侧对应栏位</span>
-                <small>可一次拖入多个文件，也可从右侧选择</small>
+                <span>上传 XML 即可生成动画和声音</span>
+                <small>可同时添加 MP3，使用指定演奏音频</small>
               </div>
             )}
             {dragOver && (
@@ -1061,8 +1065,10 @@ export default function App() {
                   onClick={() => recordingState === 'recording' ? stopRecording() : void startRecording()}
                   aria-label={recordingState === 'recording' ? '停止录制并保存视频' : '开始录制'}
                 >
-                  <span className="record-dot" />
-                  <span>
+                  <UiFeedback state={recordingState === 'recording' ? 'recording'
+                    : recordingState === 'preparing' || recordingState === 'finalizing' ? 'busy'
+                    : recordingState === 'downloaded' ? 'done' : 'idle'} progress={time / (duration || 1)} />
+                  <span className="button-state-label" key={recordingState}>
                     {recordingState === 'downloaded'
                       ? '再次录制'
                       : recordingState === 'preparing'
@@ -1084,7 +1090,7 @@ export default function App() {
             </div>
             {recordingState !== 'idle' && (
               <div className="record-status-wrap" role="status">
-                <span className="record-message" title={recordingMessage}>{recordingMessage}</span>
+                <span className="record-message" title={recordingMessage}>{recordingState === 'downloaded' ? '视频已生成 · ' : ''}{recordingMessage}</span>
                 {recordingLocked && (
                   <div className="record-track-bar">
                     <div style={{width: `${(time / (duration || 1)) * 100}%`}} />
@@ -1110,37 +1116,49 @@ export default function App() {
         </div>
 
         <div className="inspector-scroll">
-          <CollapsibleGroup title="导入" summary={`已选 ${Number(!!scoreFile) + Number(!!midiFile)}/2`} open={fileGroupOpen} onOpenChange={setFileGroupOpen}>
+          <CollapsibleGroup title="导入" summary={scoreFile ? '曲谱已选' : '选择一份曲谱'} open={fileGroupOpen} onOpenChange={setFileGroupOpen}>
             <div className="file-stack">
               <FileSlot
                 label="MusicXML 曲谱"
-                hint="MXL / MusicXML"
+                kind="曲谱"
+                removable
+                hint="XML / MXL · 自动生成演奏声音"
                 accept=".mxl,.musicxml,.xml"
                 file={scoreFile}
                 icon={<IconScore />}
-                onChange={file => { setScoreFile(file); setDropNotice(null); }}
+                onChange={file => {
+                  if (!file) {
+                    synthRef.current?.pause(); audioRef.current?.pause(); playingRef.current = false; setPlaying(false);
+                    timeRef.current = 0; setTime(0); setScoreFile(null); setProject(null);
+                    setStatus('等待载入乐谱'); setDropNotice(null); setError(''); return;
+                  }
+                  if (scoreFile) {setMidiFile(null); setAudioFile(null);}
+                  setProject(null); setScoreFile(file); setDropNotice(null);
+                }}
                 disabled={recordingLocked || working}
               />
-              <FileSlot
-                label="MIDI 音轨"
-                hint="MID / MIDI"
-                accept=".mid,.midi"
-                file={midiFile}
-                icon={<IconMidi />}
-                onChange={file => { setMidiFile(file); setDropNotice(null); }}
-                disabled={recordingLocked || working}
-              />
-              <details className="optional-audio"><summary>替换演奏音频 · 可选</summary>
               <FileSlot
                 label="演奏音频 · 可选"
-                hint="WAV / MP3 / OGG"
+                kind="音频"
+                removable
+                hint="MP3 / WAV · 不上传则自动演奏"
                 accept="audio/*,.ogg,.wav,.mp3"
                 file={audioFile}
                 icon={<IconAudio />}
-                onChange={file => { setAudioFile(file); setDropNotice(null); }}
+                onChange={file => { setAudioFile(file); setDropNotice(null); if (project && scoreFile) void processSelection(scoreFile, midiFile, file); }}
                 disabled={recordingLocked || working}
               />
-              </details>
+              <FileSlot
+                label="MIDI 音轨 · 可选"
+                kind="MIDI"
+                removable
+                hint="MID / MIDI · 替换曲谱演奏时间"
+                accept=".mid,.midi"
+                file={midiFile}
+                icon={<IconMidi />}
+                onChange={file => { setMidiFile(file); setDropNotice(null); if (project && scoreFile) void processSelection(scoreFile, file, audioFile); }}
+                disabled={recordingLocked || working}
+              />
             </div>
 
 
@@ -1148,13 +1166,14 @@ export default function App() {
               type="button"
               className="process-button"
               aria-busy={working}
-              disabled={!scoreFile || !midiFile || working || recordingLocked}
+              disabled={!scoreFile || working || recordingLocked}
               onClick={load}
             >
-              <span>{working ? ['读取曲谱…', '排版乐谱…', '匹配音符…'][generationStep] : '生成动画'}</span>
+              {(working || (!!project && !error)) && <UiFeedback state={working ? 'busy' : 'done'} />}
+              <span className="button-state-label" key={working ? generationStep : project && !error ? 'ready' : 'idle'}>{working ? ['读取曲谱…', '排版乐谱…', '匹配音符…'][generationStep] : project && !error ? '重新生成' : '生成动画'}</span>
             </button>
             {working && <ol className="generation-steps" aria-label="生成进度">
-              {['读取', '排版', '匹配'].map((label, index) => <li key={label} className={index < generationStep ? 'is-done' : index === generationStep ? 'is-current' : ''} aria-current={index === generationStep ? 'step' : undefined}><span aria-hidden="true">{index < generationStep ? '✓' : index + 1}</span>{label}</li>)}
+              {['读取', '排版', '匹配'].map((label, index) => <li key={label} className={index < generationStep ? 'is-done' : index === generationStep ? 'is-current' : ''} aria-current={index === generationStep ? 'step' : undefined}><span aria-hidden="true">{index < generationStep ? <IconCheck /> : index + 1}</span>{label}</li>)}
             </ol>}
             {project && <p className="compact-match" role="status">{project.staffLabels?.length || 2} 行谱表 · {matched} / {scoreCount} 音符 · {percent}% 匹配</p>}
           </CollapsibleGroup>
@@ -1167,7 +1186,7 @@ export default function App() {
               <button type="button" className={transparentBackground ? 'is-active' : ''} aria-pressed={transparentBackground} disabled={recordingLocked} onClick={() => update('scorePresentation', 'transparent')}>无背景</button>
             </div>
             {transparentBackground && <div className="transparent-background-help">
-              <p>完整保留五线谱、音符和小球动画，仅去掉纸面与周围底色。棋盘格不会导出；默认输出你已验证可用于剪映的 HEVC 透明 MOV，体积更小。转换期间请保持工作台开启。</p>
+              <p>导出透明 MOV，可叠加到其他画面；保存完成前请保持工作台开启。</p>
               <label className="field-row">
                 <span>谱线与音符颜色</span>
                 <select className="preset-select" aria-label="透明谱线与音符颜色" value={settings.transparentNotationColor || 'black'} disabled={recordingLocked} onChange={event => update('transparentNotationColor', event.target.value)}>
@@ -1184,19 +1203,35 @@ export default function App() {
               </label>
               <button type="button" className="secondary-button" disabled={!project || working || !canvasReady || recordingLocked} onClick={exportTransparentPng}>保存透明 PNG</button>
             </div>}
+            {lightScore && <label className="field-row">
+              <span>谱纸颜色</span>
+              <select className="preset-select" aria-label="微光琴谱谱纸颜色" value={settings.lightPaperColor || 'lavender'} disabled={recordingLocked}
+                onChange={event => update('lightPaperColor', event.target.value)}>
+                <option value="lavender">灰紫色 · 原有效果</option>
+                <option value="ivory">象牙白 · 柔和暖色</option>
+                <option value="white">自然白 · 干净明亮</option>
+                <option value="gray">浅灰色 · 中性柔和</option>
+              </select>
+            </label>}
+            {lightScore && <LightBackgroundControls image={settings.lightBackgroundImage} dim={settings.lightBackgroundDim ?? 25}
+              disabled={recordingLocked || !backgroundRestored} onChange={image => { if (!recordingRef.current) setSettings(previous => ({...previous, lightBackgroundImage: image})); }}
+              onDimChange={value => update('lightBackgroundDim', value)} />}
             {lightScore && <ControlTabs items={[
               {key:'appearance',label:'光球外观',content:<>
                 <Slider label="小球大小" value={settings.lightBallSize ?? 100} min={50} max={170} step={1} display={`${settings.lightBallSize ?? 100}%`} onChange={value => update('lightBallSize', value)} disabled={recordingLocked} />
                 <Slider label="光的强度" value={settings.lightStrength ?? .65} min={0} max={1} step={.01} display={`${Math.round((settings.lightStrength ?? .65) * 100)}%`} onChange={value => update('lightStrength', value)} disabled={recordingLocked} />
                 <div className="effect-toggles">
-                  <label className="effect-toggle"><span>远近虚化</span><input type="checkbox" role="switch" aria-label="远近虚化" checked={settings.lightDepth !== false} disabled={recordingLocked} onChange={event => update('lightDepth', event.target.checked)} /></label>
-                  <label className="effect-toggle"><span>柔和光晕</span><input type="checkbox" role="switch" aria-label="柔和光晕" checked={settings.lightBloom !== false} disabled={recordingLocked} onChange={event => update('lightBloom', event.target.checked)} /></label>
+                  <InkSwitch label="远近虚化" checked={settings.lightDepth !== false} disabled={recordingLocked} onChange={value => update('lightDepth', value)} />
+                  <InkSwitch label="柔和光晕" checked={settings.lightBloom !== false} disabled={recordingLocked} onChange={value => update('lightBloom', value)} />
                 </div>
               </>},
               {key:'motion',label:'运动与镜头',content:<>
                 <Slider label="弹跳力度" value={settings.lightMotion ?? .55} min={0} max={1} step={.01} display={`${Math.round((settings.lightMotion ?? .55) * 100)}%`} onChange={value => update('lightMotion', value)} disabled={recordingLocked} />
                 <Slider label="长音回弹速度" value={settings.lightLongBounceSpeed ?? 100} min={50} max={200} step={5} display={`${settings.lightLongBounceSpeed ?? 100}%`} onChange={value => update('lightLongBounceSpeed', value)} disabled={recordingLocked} />
                 <Slider label="镜头远近" value={settings.lightCameraDistance ?? 1} min={.6} max={1.8} step={.01} display={`${Math.round((settings.lightCameraDistance ?? 1) * 100)}%`} onChange={value => update('lightCameraDistance', value)} disabled={recordingLocked} />
+                <Slider label="俯视角度" value={normalizeElevation(settings.lightCameraElevation)} min={15} max={80} step={1} display={`${Math.round(normalizeElevation(settings.lightCameraElevation))}°`} onChange={value => update('lightCameraElevation', value)} disabled={recordingLocked} />
+                <Slider label="画面旋转" value={normalizeRotation(settings.lightCameraRotation)} min={-25} max={25} step={1} display={`${Math.round(normalizeRotation(settings.lightCameraRotation))}°`} onChange={value => update('lightCameraRotation', value)} disabled={recordingLocked} />
+                <button type="button" className="secondary-button" disabled={recordingLocked} onClick={() => setSettings(previous => ({...previous, lightCameraElevation: DEFAULT_ELEVATION, lightCameraRotation: DEFAULT_ROTATION}))}>恢复默认角度</button>
                 <label className="field-row"><span>换行方式</span><select className="preset-select" aria-label="换行方式" value={normalizeLineTransition(settings.lightLineTransition)} disabled={recordingLocked} onChange={event => update('lightLineTransition', event.target.value)}>
                 <option value="gentle-flight">轻缓跨行</option><option value="portal-transfer">穿梭换行</option>
                 </select></label>
@@ -1235,19 +1270,12 @@ export default function App() {
                 const color = lightScore ? lightStaffColor(staff, labels.length, settings) : staffColor(staff, labels.length, settings);
                 return <div className="staff-color-card" key={staff}>
                   <div className="staff-color-heading">
-                    <div className="staff-color-label"><span title={label}>{label}</span><span className="staff-color-value">{color.toUpperCase()}</span></div>
-                    <input type="color" aria-label={`${label}颜色`} value={color} disabled={recordingLocked}
-                      onChange={e => {
-                        const value = e.target.value;
-                        setSettings(previous => lightScore ? {...previous, lightStaffColors: {...previous.lightStaffColors, [staff]: value}}
-                          : {...previous, pitchColor: false, staffColors: {...previous.staffColors, [staff]: value}});
-                      }} />
+                    <div className="staff-color-label"><span title={label}>{label}</span></div>
                   </div>
-                  {lightScore ? <select className="preset-select" aria-label={`${label}光球预设`} value={color} disabled={recordingLocked}
-                    onChange={event => setSettings(previous => ({...previous, lightStaffColors: {...previous.lightStaffColors, [staff]: event.target.value}}))}>
-                    {BALL_COLORS.map(option => <option key={option.value} value={option.value}>{option.name}</option>)}
-                    {!BALL_COLORS.some(option => option.value === color) && <option value={color}>自定义颜色</option>}
-                  </select> : null}
+                  <VoiceColorPicker label={label} color={color} disabled={recordingLocked} onChange={value => {
+                    setSettings(previous => lightScore ? {...previous, lightStaffColors: {...previous.lightStaffColors, [staff]: value}}
+                      : {...previous, pitchColor: false, staffColors: {...previous.staffColors, [staff]: value}});
+                  }} />
                 </div>;
               })}
             </div>
@@ -1269,7 +1297,7 @@ export default function App() {
             </label>
             <Slider label="辉光" value={settings.glow} min={0} max={1.5} step={.05} display={`${Math.round(settings.glow * 100)}%`} onChange={v => update('glow', v)} disabled={recordingLocked} />
             <Slider label="镜头远近" value={settings.cameraDistance} min={.22} max={1.1} step={.01} display={`${Math.round(settings.cameraDistance * 100)}%`} onChange={v => update('cameraDistance', v)} disabled={recordingLocked} />
-            <label className="field-row"><span>随音高变色</span><input type="checkbox" aria-label="随音高变色" checked={!!settings.pitchColor} disabled={recordingLocked} onChange={e => update('pitchColor', e.target.checked)} /></label>
+            <InkSwitch label="随音高变色" checked={!!settings.pitchColor} disabled={recordingLocked} onChange={value => update('pitchColor', value)} />
           </CollapsibleGroup>}
 
           <CollapsibleGroup title="同步校准">
@@ -1282,44 +1310,5 @@ export default function App() {
         </div>
       </aside>
     </div>
-  );
-}
-
-function Slider({
-  label,
-  value,
-  min,
-  max,
-  step,
-  display,
-  onChange,
-  disabled = false,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  display: string;
-  onChange: (n: number) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <label className={`slider-control ${disabled ? 'is-disabled' : ''}`}>
-      <span className="slider-header">
-        <span className="slider-label">{label}</span>
-        <span className="slider-val">{display}</span>
-      </span>
-      <input
-        type="range"
-        disabled={disabled}
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        style={{'--progress': `${((value - min) / (max - min)) * 100}%`} as React.CSSProperties}
-        onChange={e => onChange(Number(e.target.value))}
-      />
-    </label>
   );
 }

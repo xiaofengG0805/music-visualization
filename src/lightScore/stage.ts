@@ -11,6 +11,9 @@ import {FOCUS_REGIONS,focusRegion,protectFocusShader} from './focus.ts';
 import {landingAfter,landingTimeForFrame} from './timeline';
 import {normalizeLongBounceSpeed,normalizeLineTransition,normalizeLineMotion,lightMotionParameters} from './settings';
 import {createPortalCamera,lineEntries,lineViewAt,transferAcrossLine,gentleGuideX} from './lineTransition';
+import {cameraAngleOffset, normalizeRotation} from './cameraAngles';
+import {paperAppearance, paperLayout} from './paperAppearance';
+import {createImageBackground} from './imageBackground';
 import {createFrameResize} from '../frameResize';
 import type {Activation, ScoreProject,LightLineTransition} from '../types';
 
@@ -53,23 +56,45 @@ async function paperTextures(project: ScoreProject, renderer: THREE.WebGLRendere
   const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(documentSvg)], {type:'image/svg+xml'}));
   await new Promise<void>((resolve, reject) => {image.onload=()=>resolve(); image.onerror=()=>reject(new Error('谱面图像读取失败')); image.src=url;});
   URL.revokeObjectURL(url);
-  const scale = Math.min(3, 8192 / Math.max(project.width+1000, project.height+500));
-  const margin=500;
-  const canvas = document.createElement('canvas'); canvas.width=Math.ceil((project.width+margin*2)*scale); canvas.height=Math.ceil((project.height+margin)*scale);
+  // Measure all visible SVG content, including lyrics and directions, rather than
+  // using note attacks alone. Keep musical coordinates unchanged when trimming.
+  const host=document.createElement('div');
+  host.style.cssText='position:fixed;left:-30000px;top:0;visibility:hidden;pointer-events:none';
+  const svg=document.importNode(documentSvg.documentElement,true) as unknown as SVGSVGElement;
+  host.appendChild(svg);document.body.appendChild(host);
+  let left=0,right=project.width;
+  try {
+    const bounds=svg.getBBox(),view=svg.viewBox.baseVal;
+    if(bounds.width>0&&view.width>0){
+      left=Math.max(0,(bounds.x-view.x)*project.width/view.width);
+      right=Math.min(project.width,(bounds.x+bounds.width-view.x)*project.width/view.width);
+    }
+  } finally {host.remove();}
+  const layout=paperLayout(project.width,project.height,left,right);
+  const scale = Math.min(3, 8192 / Math.max(layout.width, layout.height));
+  const canvas = document.createElement('canvas'); canvas.width=Math.ceil(layout.width*scale); canvas.height=Math.ceil(layout.height*scale);
   const ctx=canvas.getContext('2d')!;
-  ctx.fillStyle='#b8a9c0'; ctx.fillRect(0,0,canvas.width,canvas.height);
-  const grain=ctx.getImageData(0,0,canvas.width,canvas.height);
-  // Deterministic, fine paper fibres; notation is drawn afterwards and stays sharp.
-  for(let i=0;i<grain.data.length;i+=4){const g=(hash(i*.031)-.5)*9;grain.data[i]+=g;grain.data[i+1]+=g;grain.data[i+2]+=g;}
-  ctx.putImageData(grain,0,0);
-  const ink=document.createElement('canvas'); ink.width=Math.ceil(project.width*scale); ink.height=Math.ceil(project.height*scale);
-  const inkCtx=ink.getContext('2d')!; inkCtx.drawImage(image,0,0,ink.width,ink.height);inkCtx.globalCompositeOperation='source-in';inkCtx.fillStyle='#120f18';inkCtx.fillRect(0,0,ink.width,ink.height);
-  ctx.drawImage(ink,margin*scale,0);
+  const ink=document.createElement('canvas'); ink.width=Math.ceil((layout.right-layout.left)*scale); ink.height=Math.ceil(project.height*scale);
+  const inkCtx=ink.getContext('2d')!;
+  inkCtx.drawImage(image,-layout.left*scale,0,project.width*scale,project.height*scale);
+  inkCtx.globalCompositeOperation='source-in';inkCtx.fillStyle='#120f18';inkCtx.fillRect(0,0,ink.width,ink.height);
   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());
+  let currentColor='';
+  const setColor=(value:string)=>{
+    const color=paperAppearance(value).paper;
+    if(color===currentColor)return;
+    currentColor=color;
+    ctx.fillStyle=color;ctx.fillRect(0,0,canvas.width,canvas.height);
+    const grain=ctx.getImageData(0,0,canvas.width,canvas.height);
+    for(let i=0;i<grain.data.length;i+=4){const g=(hash(i*.031)-.5)*9;grain.data[i]+=g;grain.data[i+1]+=g;grain.data[i+2]+=g;}
+    ctx.putImageData(grain,0,0);
+    ctx.drawImage(ink,layout.margin*scale,0);map.needsUpdate=true;
+  };
+  setColor('lavender');
   const noise=document.createElement('canvas');noise.width=noise.height=512;const nctx=noise.getContext('2d')!;const pixels=nctx.createImageData(512,512);
   for(let i=0;i<pixels.data.length;i+=4){pixels.data[i]=128+(hash(i)-.5)*30;pixels.data[i+1]=128+(hash(i+15)-.5)*30;pixels.data[i+2]=254;pixels.data[i+3]=255;}
   nctx.putImageData(pixels,0,0);const normal=new THREE.CanvasTexture(noise);normal.wrapS=normal.wrapT=THREE.RepeatWrapping;normal.repeat.set(project.width/150,project.height/150);
-  return {map,normal};
+  return {map,normal,layout,setColor};
 }
 
 function createStarField(max: number, texture: THREE.Texture) {
@@ -124,13 +149,14 @@ export async function createStage(holder:HTMLElement, project:ScoreProject, opti
   const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});renderer.transmissionResolutionScale=.5;renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.65));renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;renderer.outputColorSpace=THREE.SRGBColorSpace;
   holder.prepend(renderer.domElement);
   const pmrem=new THREE.PMREMGenerator(renderer);const room=new RoomEnvironment();const envTarget=pmrem.fromScene(room,.04);room.dispose();pmrem.dispose();
-  scene.add(new THREE.AmbientLight('#a89bbf',.29));const key=new THREE.DirectionalLight('#e7d4ec',.72);key.position.set(-4,10,-3);scene.add(key);
+  const ambient=new THREE.AmbientLight('#a89bbf',.29);scene.add(ambient);const key=new THREE.DirectionalLight('#e7d4ec',.72);key.position.set(-4,10,-3);scene.add(key);
   const fill=new THREE.DirectionalLight('#a67bcc',.3);fill.position.set(6,3,4);scene.add(fill);
   const textures=await paperTextures(project,renderer);
-  const paper=new THREE.Mesh(new THREE.PlaneGeometry((project.width+1000)*SCORE_SCALE,(project.height+500)*SCORE_SCALE),new THREE.MeshStandardMaterial({map:textures.map,normalMap:textures.normal,normalScale:new THREE.Vector2(.16,.16),roughness:.68,metalness:.025,side:THREE.DoubleSide}));paper.rotation.x=-Math.PI/2;paper.position.set(project.width*SCORE_SCALE/2,0,(project.height+500)*SCORE_SCALE/2);scene.add(paper);
+  const paper=new THREE.Mesh(new THREE.PlaneGeometry(textures.layout.width*SCORE_SCALE,textures.layout.height*SCORE_SCALE),new THREE.MeshStandardMaterial({map:textures.map,normalMap:textures.normal,normalScale:new THREE.Vector2(.16,.16),roughness:.68,metalness:.025,side:THREE.DoubleSide}));paper.rotation.x=-Math.PI/2;paper.position.set(textures.layout.centerX*SCORE_SCALE,0,textures.layout.height*SCORE_SCALE/2);scene.add(paper);
   // A subtle solid edge and a dark table make the score read as a physical sheet.
-  const base=new THREE.Mesh(new THREE.BoxGeometry((project.width+1000)*SCORE_SCALE,.025,(project.height+500)*SCORE_SCALE),new THREE.MeshStandardMaterial({color:'#8a7b94',roughness:.85}));base.position.copy(paper.position);base.position.y=-.018;scene.add(base);
+  const base=new THREE.Mesh(new THREE.BoxGeometry(textures.layout.width*SCORE_SCALE,.025,textures.layout.height*SCORE_SCALE),new THREE.MeshStandardMaterial({color:'#8a7b94',roughness:.85}));base.position.copy(paper.position);base.position.y=-.018;scene.add(base);
   const table=new THREE.Mesh(new THREE.PlaneGeometry(500,500),new THREE.MeshStandardMaterial({color:'#201729',roughness:.9}));table.rotation.x=-Math.PI/2;table.position.y=-.05;scene.add(table);
+  const imageBackground=createImageBackground(scene, table);
   const glow=radialTexture(),star=radialTexture(true);
   const field=createStarField(2200,star),haze=createStarField(220,glow);scene.add(field.points,haze.points);
   const depthExcluded:THREE.Object3D[]=[field.points,haze.points];
@@ -160,6 +186,7 @@ export async function createStage(holder:HTMLElement, project:ScoreProject, opti
   const bloom=new UnrealBloomPass(new THREE.Vector2(600,800),.62,.48,1.6);composer.addPass(bloom);
   const grade=new ShaderPass({uniforms:{tDiffuse:{value:null}},vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec3 col=texture2D(tDiffuse,vUv).rgb;vec2 q=vUv-.5;float vignette=1.-.55*dot(q*vec2(1.15,.85),q*vec2(1.15,.85));col*=vignette;float grain=fract(sin(dot(vUv,vec2(12.9898,78.233)))*43758.5453)-.5;col+=grain*.002;gl_FragColor=vec4(col,1.);}`});composer.addPass(grade);composer.addPass(new OutputPass());
   let strength=.65, motionStrength=.55, longBounceSpeed=100, cameraDistance=1, cx=0,cz=0,lastTime=-1;
+  let angleOffset=cameraAngleOffset(),cameraRotation=normalizeRotation()*Math.PI/180;
   let lineMode:LightLineTransition='gentle-flight',lineAmount=.4,forceCameraSnap=false,framedDistance=0;
   const portalCamera=createPortalCamera();
   const motionAt=(landings:Activation[], time:number)=>{
@@ -187,6 +214,7 @@ export async function createStage(holder:HTMLElement, project:ScoreProject, opti
   function render(time:number, snap=false,frameSeconds=0) {
     resize();
     frameResize.flush();
+    imageBackground.resize(camera.aspect);
     field.reset();haze.reset();let ringCount=0;
     snap ||= forceCameraSnap;forceCameraSnap=false;
     const rowView=lineViewAt(entries,time);
@@ -225,7 +253,7 @@ export async function createStage(holder:HTMLElement, project:ScoreProject, opti
     focus.set(cx+.1,0,cz-.13);
     const frameStates=followedStates.length?followedStates:visibleStates.filter(state=>state.to.system===cameraRow);
     for(let attempt=0;attempt<(portalMoving?0:3);attempt++){
-      camera.position.set(cx-3.4*distance,5.5*distance,cz+8.4*distance);camera.lookAt(focus);camera.rotateZ(-.12);camera.updateMatrixWorld(true);
+      camera.position.set(cx+angleOffset.x*distance,angleOffset.y*distance,cz+angleOffset.z*distance);camera.lookAt(focus);camera.rotateZ(-cameraRotation);camera.updateMatrixWorld(true);
       const overflow=frameStates.reduce((amount,state)=>{
         const projected=scratch.set(state.position[0],centerY(state),state.position[2]).project(camera);
         return Math.max(amount,Math.abs(projected.x)/.8,Math.abs(projected.y)/.72);
@@ -236,7 +264,7 @@ export async function createStage(holder:HTMLElement, project:ScoreProject, opti
     // Keep line turns from causing a sudden wide zoom; ease ordinary framing too.
     distance=Math.min(distance,baseDistance*(turn>0?1+.5*lineAmount:2));
     framedDistance=portalPose?portalPose.distance:(snap||dt<=0||dt>1||framedDistance<=0)?distance:THREE.MathUtils.lerp(framedDistance,distance,1-Math.exp(-dt*4));
-    camera.position.set(cx-3.4*framedDistance,5.5*framedDistance,cz+8.4*framedDistance);camera.lookAt(focus);camera.rotateZ(-.12);camera.updateMatrixWorld(true);
+    camera.position.set(cx+angleOffset.x*framedDistance,angleOffset.y*framedDistance,cz+angleOffset.z*framedDistance);camera.lookAt(focus);camera.rotateZ(-cameraRotation);camera.updateMatrixWorld(true);
     camera.getWorldDirection(forward);(dof.uniforms as Record<string, THREE.IUniform>).focus.value=Math.max(.1,scratch.copy(focus).sub(camera.position).dot(forward));
     clearRegions.forEach(region=>region.set(0,0,0,0));
     performers.forEach((performer,index)=>{
@@ -292,8 +320,18 @@ export async function createStage(holder:HTMLElement, project:ScoreProject, opti
     colorViolet.set(colors[staffs[0]]??'#9f60ff');colorPink.set(colors[staffs[1]]??'#ff92d5');
     performers.forEach(p=>{p.color.set(colors[p.staff]??(p.staff%2?'#9f60ff':'#ff92d5'));p.ball.setColor(p.color);p.pool.material.color.copy(p.color).multiplyScalar(1.2);});
   };
-  return {render,canvas:renderer.domElement,scene,camera,project,setSize,setColors,setCameraDistance(value:number){cameraDistance=clamp(value,.6,1.8);},setDepth(on:boolean){dof.enabled=on;},setBloom(on:boolean){bloom.enabled=on;},setStrength(value:number){strength=value;bloom.strength=.3+value*.7;},setMotion(value:number){motionStrength=clamp(value,0,1);},setLineTransition(mode:LightLineTransition,amount:number){const next=normalizeLineTransition(mode),scale=normalizeLineMotion(amount)/100;if(next!==lineMode||scale!==lineAmount)forceCameraSnap=true;lineMode=next;lineAmount=scale;},setLongBounceSpeed(value:number){longBounceSpeed=normalizeLongBounceSpeed(value);},resize,dispose(){
-    observer.disconnect();
+  let currentPaper='';
+  const setPaperColor=(value:string)=>{
+    const appearance=paperAppearance(value);
+    if(appearance.paper===currentPaper)return;
+    currentPaper=appearance.paper;textures.setColor(value);
+    ambient.color.set(appearance.ambient);ambient.intensity=appearance.ambientStrength;
+    key.color.set(appearance.key);fill.color.set(appearance.fill);
+    base.material.color.set(appearance.edge);
+    scene.fog!.color.set(appearance.fog);
+  };
+  return {setCameraAngles(elevation?:number,rotation?:number){angleOffset=cameraAngleOffset(elevation);cameraRotation=normalizeRotation(rotation)*Math.PI/180;},setPaperColor,setBackground:imageBackground.set,get backgroundRevision(){return imageBackground.revision;},render,canvas:renderer.domElement,scene,camera,project,setSize,setColors,setCameraDistance(value:number){cameraDistance=clamp(value,.6,1.8);},setDepth(on:boolean){dof.enabled=on;},setBloom(on:boolean){bloom.enabled=on;},setStrength(value:number){strength=value;bloom.strength=.3+value*.7;},setMotion(value:number){motionStrength=clamp(value,0,1);},setLineTransition(mode:LightLineTransition,amount:number){const next=normalizeLineTransition(mode),scale=normalizeLineMotion(amount)/100;if(next!==lineMode||scale!==lineAmount)forceCameraSnap=true;lineMode=next;lineAmount=scale;},setLongBounceSpeed(value:number){longBounceSpeed=normalizeLongBounceSpeed(value);},resize,dispose(){
+    observer.disconnect();imageBackground.dispose();
     const geometries=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>(),maps=new Set<THREE.Texture>([glow,star,textures.map,textures.normal]);
     scene.traverse(object=>{const mesh=object as THREE.Mesh;if(mesh.geometry)geometries.add(mesh.geometry);if(mesh.material)(Array.isArray(mesh.material)?mesh.material:[mesh.material]).forEach(material=>materials.add(material));});
     geometries.forEach(geometry=>geometry.dispose());materials.forEach(material=>material.dispose());maps.forEach(map=>map.dispose());

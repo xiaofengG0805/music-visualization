@@ -33,7 +33,7 @@ async function directory(source, target) {
 }
 
 for (const name of ['01_启动_Mac.command', '02_启动_Windows.cmd', '03_先看这里.txt']) await add(`distribution/${name}`, name);
-for (const name of ['package.json', 'package-lock.json', 'index.html', 'tsconfig.json', 'vite.config.ts', '.gitignore', 'Start-Mac.command', 'Start-Windows.cmd']) await add(name, `app/${name}`);
+for (const name of ['package.json', 'package-lock.json', 'index.html', 'tsconfig.json', 'vite.config.ts', 'vitest.config.ts', '.gitignore', 'Start-Mac.command', 'Start-Windows.cmd']) await add(name, `app/${name}`);
 for (const name of ['src', 'public', 'scripts', 'examples', 'distribution']) await directory(name, `app/${name}`);
 for (const name of ['使用说明.md', '功能说明.md', 'START_HERE.md', '更新记录.md']) {
   let text = await readFile(join(root, name), 'utf8');

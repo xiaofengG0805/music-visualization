@@ -11,6 +11,8 @@ declare module 'verovio/esm' {
     loadData(data: string): boolean;
     renderToSVG(page: number): string;
     renderToMIDI(): string;
+    renderToTimemap(options?: Record<string, boolean>): import('./scorePlayback').ScoreTimeEntry[];
+    renderToExpansionMap(): Record<string, string[]>;
     getPageCount(): number;
   }
 }

@@ -1559,7 +1559,7 @@ button[title]:hover::after {
 .app-shell .group-title-toggle { min-height: 44px; padding: 10px 4px; }
 .app-shell .group-title { font-size: 13px; font-weight: 600; letter-spacing: .01em; }
 .app-shell .group-summary { font-size: 11px; }
-.app-shell .group-body { gap: 16px; padding: 2px 4px 18px; }
+.app-shell .group-body { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 2px 4px 18px; }
 .app-shell .group-body .group-title-toggle { padding-inline: 0; }
 .app-shell .group-body .group-body { padding-inline: 0; }
 .app-shell .inspector .field-row { min-height: 34px; gap: 12px; font-size: 12px; }
@@ -1612,3 +1612,153 @@ button[title]:hover::after {
 @media (prefers-reduced-motion: reduce) { .effect-toggle input::after { transition: none; } }
 .app-shell .inspector .slider-control input:focus-visible { outline: 2px solid var(--text-secondary); outline-offset: 5px; }
 .staff-color-card input[type="color"]:disabled { opacity: .45; cursor: not-allowed; }
+
+.light-background-controls { margin: 12px 0 18px; padding: 12px 0; border-top: 1px solid rgba(128,128,128,.18); border-bottom: 1px solid rgba(128,128,128,.18); }
+.light-background-hint { font-size: 11px; opacity: .65; line-height: 1.6; margin: 8px 0 0; }
+
+/* File actions share one row; long names never push the inspector wider. */
+.file-stack { min-width: 0; max-width: 100%; }
+.app-shell .compact-file-slot { display: grid; grid-template-columns: minmax(0, 1fr) 26px; width: 100%; max-width: 100%; min-width: 0; padding: 0 5px; gap: 2px; cursor: default; overflow: hidden; }
+.app-shell .compact-file-slot.has-file { border: 1px solid var(--border-subtle); border-radius: 6px; background: var(--bg-surface); }
+.app-shell .inspector .file-select { min-width: 0; width: 100%; display: grid; grid-template-columns: 24px minmax(0, 1fr) 28px; align-items: center; gap: 8px; padding: 7px 3px; text-align: left; border-radius: 4px; }
+.compact-file-slot .file-copy { gap: 1px; overflow: hidden; }
+.compact-file-slot .file-copy small { order: -1; margin: 0; line-height: 13px; font-size: 10px; }
+.compact-file-slot .file-copy strong { display: block; line-height: 17px; }
+.compact-file-slot .file-icon-box { width: 24px; height: 24px; }
+.file-action-label { display: grid; place-items: center; width: 28px; height: 30px; line-height: 1; font-size: 11px; color: var(--text-tertiary); }
+.app-shell .inspector .file-remove { position: relative; flex: none; display: grid; place-items: center; width: 26px; height: 30px; border-radius: 4px; font-size: 18px; color: var(--text-tertiary); }
+.app-shell .inspector .file-remove:hover:not(:disabled) { color: var(--accent-red); }
+.compact-file-slot { align-items: center; }
+.file-remove svg, .background-image-remove svg { display: block; }
+.remove-button-hint { position: fixed; inset: auto; margin: 0; width: max-content; max-width: calc(100vw - 16px); padding: 5px 9px; border: 1px solid var(--border-default); border-radius: 5px; background: var(--bg-surface); color: var(--text-primary); font: 11px/1.5 var(--font-sans); box-shadow: 0 3px 12px #0002; pointer-events: none; }
+.background-heading { display: flex; align-items: center; gap: 7px; }
+.app-shell .inspector .background-info-button { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 4px; color: var(--text-tertiary); }
+/* Native popover surfaces enter the browser's top layer, outside overflow clipping. */
+.background-info-popover { position: fixed; inset: auto; margin: 0; width: min(264px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-surface); color: var(--text-secondary); box-shadow: 0 8px 28px #0002; font: 12px/1.7 var(--font-sans); }
+.background-info-popover:popover-open { animation: background-info-enter 160ms ease-out; }
+.background-info-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.background-info-heading strong { font-size: 12px; color: var(--text-primary); }
+.app-shell .inspector .background-info-heading button { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 4px; font-size: 18px; }
+.background-info-popover p { margin: 7px 0 0; }
+.background-image-slot { position: relative; margin: 8px 0 12px; }
+.app-shell .inspector .background-image-drop { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 6; min-height: 88px; overflow: hidden; border: 1px dashed var(--border-default); border-radius: 7px; background: var(--bg-elevated); color: var(--text-tertiary); }
+.app-shell .inspector .background-image-drop:hover:not(:disabled) { border-color: var(--text-secondary); background: var(--bg-card-hover); }
+.background-image-drop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.background-image-placeholder { opacity: .55; }
+.background-image-add { position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--border-subtle); border-radius: 50%; background: var(--bg-surface); color: var(--text-primary); }
+.app-shell .inspector .background-image-remove { position: absolute; top: 7px; right: 7px; display: grid; place-items: center; width: 25px; height: 25px; border: 1px solid var(--border-subtle); border-radius: 50%; background: var(--bg-surface); color: var(--text-primary); font-size: 18px; }
+@keyframes background-info-enter { from { opacity: 0; } to { opacity: 1; } }
+.app-shell.is-performance-active .background-info-popover { animation: none; }
+@media (prefers-reduced-motion: reduce) { .background-info-popover:popover-open { animation: none; } }
+
+
+/* UI Moments-inspired feedback, implemented for this workbench's controls.
+   All effects stay in the DOM, outside the exported score canvas. */
+.app-shell {
+  --ui-settle: cubic-bezier(.22, 1, .36, 1);
+  --ui-return: cubic-bezier(.2, 1.35, .4, 1);
+}
+.app-shell .process-button,
+.app-shell .console-dock .play-button,
+.app-shell .console-dock .record-button {
+  transition: transform 320ms var(--ui-return), box-shadow 220ms ease, background-color 180ms ease,
+    color 180ms ease, border-color 180ms ease;
+  transform-origin: center;
+}
+.app-shell .inspector .process-button:active:not(:disabled),
+.app-shell .console-dock .play-button:active:not(:disabled),
+.app-shell .console-dock .record-button:active:not(:disabled) {
+  transform: translateY(1px) scale(.94);
+  box-shadow: none;
+  transition-duration: 80ms;
+}
+.app-shell .inspector .process-button:hover:not(:active):not(:disabled),
+.app-shell .console-dock .play-button:hover:not(:active):not(:disabled),
+.app-shell .console-dock .record-button:hover:not(:active):not(:disabled) { transform: translateY(-2px); box-shadow: 0 5px 12px #00000020; }
+.app-shell .process-button { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.app-shell .record-toolbar .record-button { width: 136px; min-width: 136px; }
+.button-state-label { display: inline-block; animation: ui-label-in 180ms var(--ui-settle) both; }
+.ui-feedback { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; }
+.ui-feedback > svg { display: block; width: 20px; height: 20px; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.feedback-spinner { stroke-dasharray: 34 17; transform-origin: 12px 12px; animation: ui-spin 900ms linear infinite; }
+.feedback-check { stroke-dasharray: 1; stroke-dashoffset: 0; animation: ui-check-in 420ms var(--ui-settle) both; }
+.feedback-track { opacity: .18; }
+.feedback-progress { transform: rotate(-90deg); transform-origin: 12px 12px; }
+.app-shell .file-slot { position: relative; isolation: isolate; }
+.file-selection-flash { display: none; pointer-events: none; }
+.file-slot.has-file .file-selection-flash { display: block; position: absolute; inset: 0; border-radius: inherit; background: var(--text-primary); animation: ui-file-flash 700ms ease-out both; }
+.app-shell .file-slot.has-file .file-icon-box { position: relative; animation: ui-file-confirm 520ms var(--ui-return) both; }
+.file-slot.has-file .file-icon-box::after { content: ''; position: absolute; inset: -1px; border: 2px solid currentColor; border-radius: inherit; pointer-events: none; animation: ui-confirm-ring 650ms ease-out both; }
+.file-slot.has-file .file-icon-box polyline,
+.generation-steps .is-done polyline { stroke-dasharray: 1; animation: ui-check-in 420ms var(--ui-settle) both; }
+.file-slot.has-file .file-copy { animation: ui-label-in 380ms var(--ui-settle) both; }
+.generation-steps li { position: relative; flex: 1; transition: color 160ms ease; }
+.generation-steps li:not(:last-child)::after { content: ''; height: 1px; background: var(--border-default); flex: 1; margin-left: 4px; }
+.generation-steps .is-done::after { background: var(--text-secondary); }
+.generation-steps li > span { flex: none; }
+.generation-steps .is-current > span { box-shadow: 0 0 0 3px var(--bg-elevated); }
+.generation-steps .is-done > span { animation: ui-file-confirm 220ms var(--ui-return) both; }
+.generation-steps svg { width: 11px; height: 11px; }
+
+/* A single shared selection plate moves; labels and hit areas stay still. */
+.app-shell .control-tab-list { position: relative; isolation: isolate; grid-template-columns: repeat(var(--control-tab-count, 2), minmax(0, 1fr)); }
+.control-tab-list::before {
+  content: ''; position: absolute; z-index: -1; top: 3px; bottom: 3px; left: 3px;
+  width: calc((100% - 6px - (var(--control-tab-count, 2) - 1) * 3px) / var(--control-tab-count, 2));
+  border-radius: 4px; background: var(--text-primary); box-shadow: 0 2px 5px #00000020;
+  transform: translateX(calc(var(--control-tab-index, 0) * (100% + 3px)));
+  transition: transform 380ms var(--ui-return); pointer-events: none;
+}
+.app-shell .control-tab-list button { position: relative; background: transparent; transition: color 150ms ease; }
+.app-shell .inspector .control-tab-list button:hover:not(:disabled) { background: transparent; color: var(--text-primary); }
+.app-shell .inspector .control-tab-list button[aria-selected="true"] { background: transparent; color: var(--bg-surface); box-shadow: none; }
+.app-shell .inspector .control-tab-list button:active:not(:disabled) { transform: none; }
+.control-tab-panel:not([hidden]) { animation: ui-panel-in 360ms var(--ui-settle) both; }
+.app-shell .presentation-options button { transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease; }
+@keyframes ui-spin { to { transform: rotate(360deg); } }
+@keyframes ui-check-in { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes ui-file-confirm { 0% { transform: scale(.55) rotate(-16deg); } 60% { transform: scale(1.16) rotate(5deg); } 100% { transform: scale(1) rotate(0); } }
+@keyframes ui-file-flash { from { opacity: .15; } to { opacity: 0; } }
+@keyframes ui-confirm-ring { from { opacity: .55; transform: scale(.85); } to { opacity: 0; transform: scale(1.8); } }
+@keyframes ui-label-in { from { opacity: .3; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes ui-panel-in { from { opacity: 0; transform: translateX(calc(var(--panel-direction, 1) * 18px)); } to { opacity: 1; transform: translateX(0); } }
+
+/* Finish incidental motion immediately during playback; only a pending audio/
+   export operation keeps its small busy indicator. Ring progress uses real time. */
+.app-shell.is-performance-active .control-tab-list::before,
+.app-shell.is-performance-active .presentation-options button,
+.app-shell.is-performance-active .process-button,
+.app-shell.is-performance-active .console-dock .play-button,
+.app-shell.is-performance-active .console-dock .record-button { transition: none; }
+.app-shell.is-performance-active .control-tab-panel,
+.app-shell.is-performance-active .file-slot .file-icon-box,
+.app-shell.is-performance-active .file-selection-flash,
+.app-shell.is-performance-active .file-icon-box::after,
+.app-shell.is-performance-active .file-copy,
+.app-shell.is-performance-active .file-icon-box polyline,
+.app-shell.is-performance-active .generation-steps .is-done > span,
+.app-shell.is-performance-active .button-state-label { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .app-shell .control-tab-list::before, .app-shell .presentation-options button,
+  .app-shell .process-button, .app-shell .console-dock .play-button,
+  .app-shell .console-dock .record-button, .generation-steps li { transition: none; }
+  .app-shell .control-tab-panel, .app-shell .file-slot .file-icon-box,
+  .app-shell .file-selection-flash, .app-shell .file-icon-box::after,
+  .app-shell .file-copy, .app-shell .file-icon-box polyline,
+  .app-shell .generation-steps polyline, .app-shell .generation-steps .is-done > span,
+  .app-shell .button-state-label, .app-shell .feedback-check,
+  .app-shell .feedback-spinner { animation: none; }
+  .app-shell .inspector .process-button:active:not(:disabled),
+  .app-shell .console-dock .play-button:active:not(:disabled),
+  .app-shell .console-dock .record-button:active:not(:disabled) { transform: none; }
+}
+
+/* One-shot decoration must also disappear when motion is suppressed. */
+.app-shell.is-performance-active .file-selection-flash,
+.app-shell.is-performance-active .file-icon-box::after { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .app-shell .file-selection-flash, .app-shell .file-icon-box::after { display: none; }
+  .app-shell .inspector .process-button:hover:not(:active):not(:disabled),
+  .app-shell .console-dock .play-button:hover:not(:active):not(:disabled),
+  .app-shell .console-dock .record-button:hover:not(:active):not(:disabled) { transform: none; box-shadow: none; }
+}

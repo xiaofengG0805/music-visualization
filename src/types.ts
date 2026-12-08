@@ -38,6 +38,8 @@ export type ScoreProject = {
   soundingTrackCount?: number;
   staffLabels?: string[];
   bassStaffs?: number[];
+  /** Internal score-derived performance, persisted with examples for audio playback. */
+  generatedMidiBase64?: string;
 };
 
 export type ScoreDirection = 'serpentine' | 'standard';
@@ -73,6 +75,9 @@ export type ViewSettings = {
   scorePresentation?: ScorePresentation;
   transparentNotationColor?: 'black' | 'white';
   transparentExportFormat?: 'hevc' | 'prores';
+  lightBackgroundImage?: {dataUrl: string; name: string};
+  lightBackgroundDim?: number;
+  lightPaperColor?: 'lavender' | 'ivory' | 'white' | 'gray';
   lightBallSize?: number;
   lightStaffColors?: Record<string, string>;
   lightDepth?: boolean;
@@ -83,6 +88,8 @@ export type ViewSettings = {
   lightLineTransition?: LightLineTransition;
   lightLineMotion?: number;
   lightCameraDistance?: number;
+  lightCameraElevation?: number;
+  lightCameraRotation?: number;
   direction: ScoreDirection;
   cameraDistance: number;
   glow: number;

@@ -10,7 +10,7 @@ export class EnsembleAudio {
   private sequencer?: Sequencer;
   private mediaSource?: MediaElementAudioSourceNode;
   private mediaElement?: HTMLAudioElement;
-  private midiSignature?: string;
+  private midiFile?: File;
 
   constructor() {
     this.output.connect(this.context.destination);
@@ -23,8 +23,7 @@ export class EnsembleAudio {
   }
 
   async loadMidi(file: File) {
-    const signature = `${file.name}:${file.size}:${file.lastModified}`;
-    if (this.sequencer && signature === this.midiSignature) return this.sequencer.duration;
+    if (this.sequencer && file === this.midiFile) return this.sequencer.duration;
     if (this.sequencer) this.sequencer.pause();
     if (this.synth) this.synth.destroy();
     this.sequencer = undefined;
@@ -64,13 +63,14 @@ export class EnsembleAudio {
       });
       sequencer.loadNewSongList([{binary: midiBuffer, fileName: file.name}]);
       await loaded;
-      this.midiSignature = signature;
+      sequencer.loopCount = 0;
+      this.midiFile = file;
       return sequencer.duration;
     } catch (error) {
       this.sequencer = undefined;
       this.synth?.destroy();
       this.synth = undefined;
-      this.midiSignature = undefined;
+      this.midiFile = undefined;
       throw error instanceof Error ? error : new Error(String(error));
     }
   }
@@ -107,6 +107,7 @@ export class EnsembleAudio {
   }
 
   get hasSequencer() { return !!this.sequencer; }
+  get ended() { return this.mediaElement?.ended ?? this.sequencer?.isFinished ?? false; }
   get audioStream() { return this.recordingDestination.stream; }
 
   seek(seconds: number) {

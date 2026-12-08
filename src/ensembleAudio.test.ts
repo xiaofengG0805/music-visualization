@@ -19,3 +19,15 @@ it('plays the replacement audio alone and pauses an existing sequencer',async()=
   expect(midi.pause).toHaveBeenCalledOnce();expect(midi.play).not.toHaveBeenCalled();
   expect(media.currentTime).toBe(3);expect(media.playbackRate).toBe(.75);expect(media.play).toHaveBeenCalledOnce();
 });
+it('finishes the timeline when the MIDI clock stops just before the engraved final beat',()=>{
+  const bus=busWith({sequencer:{currentTime:3.9958,isFinished:true}});
+  expect(bus.ended).toBe(true);
+});
+it('uses replacement audio completion rather than the old MIDI completion',()=>{
+  const bus=busWith({mediaElement:{ended:false},sequencer:{isFinished:true}});
+  expect(bus.ended).toBe(false);
+});
+it('finishes when replacement audio ends even if the old MIDI is unfinished',()=>{
+  const bus=busWith({mediaElement:{ended:true},sequencer:{isFinished:false}});
+  expect(bus.ended).toBe(true);
+});

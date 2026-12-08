@@ -120,7 +120,7 @@ export function ExampleLibrary({current, disabled, onLoad, onImport}: Props) {
             <button type="button" disabled={!current || busy || disabled} onClick={() => { if (current) void store(current); }}>保存当前为示例</button>
           </div>
           {error && <p className="example-error" role="alert">{error}</p>}
-          <p className="example-notice" role="status">{notice || '保存在当前浏览器，可另导出工程备份。'}</p>
+          <p className="example-notice" role="status">{notice || '保存在当前浏览器。'}</p>
         </section>
       )}
     </div>

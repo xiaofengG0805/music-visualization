@@ -3,13 +3,13 @@
 **开始使用：先看 [5 步上手](使用说明.md)。功能调节见 [功能说明](功能说明.md)。** 本页介绍启动方法与故障处理。
 
 1. 从 [GitHub 下载页](https://github.com/xiaofengG0805/music-visualization/releases/latest) 下载 **score-motion-workbench.zip**，完整解压。不要在压缩包里直接打开。
-2. **Mac：双击 `01_启动_Mac.command`。Windows：双击 `02_启动_Windows.cmd`。**
+2. **Mac：双击 `01_启动_Mac.command`。Windows：双击 `02_启动_Windows.cmd`。** 若从 Code → Download ZIP 下载源码，使用 `Start-Mac.command` / `Start-Windows.cmd`。
 3. 首次启动保持联网。启动器会自动准备运行环境、安装依赖，然后打开浏览器。通常等待几分钟，取决于网络速度。
-4. 看到工作台后，把乐谱（XML / MusicXML / MXL）和配套 MIDI 拖进预览区域。也可以上传演奏音频。
+4. 看到工作台后，把 XML 乐谱拖进预览区域即可生成演奏；MIDI 和 MP3 都可选。
 
 不需要安装 Codex、Python 或 Git，不需要 API Key，也不需要管理员权限。运行环境保存在本项目的 `.runtime` 文件夹，依赖保存在 `node_modules`。后续启动会复用这些文件；更新项目或更换 Node.js 大版本时会重新安装依赖。
 
-**试用素材：** 将 `examples/practice.musicxml` 和 `examples/practice.mid` 一起拖入预览区。这是一段用于试用的短练习曲。
+**试用素材：** 用户包打开「示例素材」，选择 `practice.musicxml` 即可；源码中的路径为 `examples/practice.musicxml`。需要时再添加配套 MIDI。
 
 启动后请保留终端窗口；关闭该窗口或按 Ctrl+C 即停止服务。浏览器没有自动打开时，手动访问 <http://127.0.0.1:5173/>。
 
