@@ -9,8 +9,8 @@ import {safePath, inspectArchive, extractArchive, install, verifyProduct, runBou
 const tempRoot = resolve('.analysis/skill-tests');
 await mkdir(tempRoot, {recursive: true});
 const temp = await mkdtemp(join(tempRoot, 'test-'));
-const release = JSON.parse(await readFile('skills/score-motion-workbench/release.json', 'utf8'));
-const archive = resolve(process.env.WORKBENCH_TEST_ARCHIVE || '.analysis/skill-verification/score-motion-workbench.zip');
+const release = JSON.parse(await readFile(process.env.WORKBENCH_TEST_RELEASE || '.analysis/skill-ci-install/selected-release.json', 'utf8'));
+const archive = resolve(process.env.WORKBENCH_TEST_ARCHIVE || `.analysis/skill-ci-install/cache/${release.release}.zip`);
 const zip = entries => zipSync(Object.fromEntries(Object.entries(entries).map(([name, value]) => [name, strToU8(value)])));
 
 test('reject paths that escape, collide on Windows, or use device names', () => {
@@ -38,7 +38,7 @@ test('reject non-ZIP or unexpected root before writing', () => {
   assert.throws(() => inspectArchive(zip({'other/file': 'hello'}), 'root'), /顶层/);
 });
 
-test('install real fixed release, reuse it, and protect modified files', async () => {
+test('install resolved public release, reuse it, and protect modified files', async () => {
   const bytes = await readFile(archive);
   assert.equal(bytes.length, release.bytes);
   assert.equal(createHash('sha256').update(bytes).digest('hex'), release.sha256);

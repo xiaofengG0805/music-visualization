@@ -13,6 +13,77 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const exists = path => access(path).then(() => true, () => false);
 const result = data => console.log('WORKBENCH_RESULT_JSON:' + JSON.stringify(data));
 
+export function validateRelease(release) {
+  if (release.schema !== 1 || release.product !== 'score-motion-workbench' || !/^workbench-[a-f0-9]{8,40}$/.test(release.release) ||
+      !/^[a-f0-9]{64}$/.test(release.sha256) || !Number.isSafeInteger(release.bytes) || release.bytes <= 0 ||
+      release.bytes > 256 * 1024 * 1024 || safePath(release.folder).length !== 1 || new URL(release.url).protocol !== 'https:') {
+    throw new Error('程序版本或校验配置无效。');
+  }
+  return release;
+}
+
+function channel(config) {
+  if (config.schema !== 2 || config.product !== 'score-motion-workbench' || config.channel !== 'latest-verified' ||
+      config.repository !== 'xiaofengG0805/music-visualization' || config.asset !== 'score-motion-workbench.zip' ||
+      config.folder !== '乐谱动画工作台') throw new Error('Skill 最新正式版配置无效。');
+  return config;
+}
+
+export function releaseFromGitHub(metadata, config) {
+  channel(config);
+  if (metadata.draft !== false || metadata.prerelease !== false || !/^workbench-[a-f0-9]{8,40}$/.test(metadata.tag_name)) {
+    throw new Error('最新发布不是已验证的正式用户版。');
+  }
+  const matches = metadata.assets?.filter(a => a.name === config.asset) || [];
+  if (matches.length !== 1) throw new Error('正式版缺少唯一的用户程序 ZIP。');
+  const asset = matches[0];
+  const expectedUrl = `https://github.com/${config.repository}/releases/download/${metadata.tag_name}/${config.asset}`;
+  if (asset.browser_download_url !== expectedUrl || !/^sha256:[a-f0-9]{64}$/.test(asset.digest || '')) {
+    throw new Error('正式版下载来源或 SHA-256 校验值无效，已停止。');
+  }
+  return validateRelease({schema: 1, product: config.product, release: metadata.tag_name,
+    sourceCommit: metadata.target_commitish, url: expectedUrl, sha256: asset.digest.slice(7), bytes: asset.size, folder: config.folder});
+}
+
+export async function resolveRelease(config, dest, {offline = false, fetchImpl = fetch} = {}) {
+  if (config.schema === 1) return validateRelease(config); // Existing pinned Skills remain supported.
+  channel(config);
+  await noSymlink(dest);
+  if (offline) {
+    await noSymlink(join(dest, 'selected-release.json'));
+    const saved = JSON.parse(await readFile(join(dest, 'selected-release.json'), 'utf8').catch(() => {
+      throw new Error('没有可用的已安装版本记录，请先联网安装一次。');
+    }));
+    const release = validateRelease(saved);
+    const expected = `https://github.com/${config.repository}/releases/download/${release.release}/${config.asset}`;
+    if (release.url !== expected || release.folder !== config.folder) throw new Error('缓存版本来源与本 Skill 不符。');
+    console.log(`使用已校验的本地版本：${release.release}（未检查最新发布）。`);
+    return release;
+  }
+  console.log('正在检查最新通过验证的正式用户版……');
+  try {
+    const response = await fetchImpl(`https://api.github.com/repos/${config.repository}/releases/latest`, {
+      signal: AbortSignal.timeout(15000), headers: {'Accept': 'application/vnd.github+json', 'User-Agent': 'score-motion-workbench-skill'}, cache: 'no-store',
+    });
+    if (!response.ok) throw new Error(`GitHub HTTP ${response.status}`);
+    const text = await response.text();
+    if (text.length > 1024 * 1024) throw new Error('发布信息过大');
+    return releaseFromGitHub(JSON.parse(text), config);
+  } catch (error) {
+    throw new Error(`最新正式版检查失败：${error.message}。已有程序不会被删除；需要使用上次版本时加 --offline。`);
+  }
+}
+
+async function rememberRelease(dest, release) {
+  const target = join(dest, 'selected-release.json');
+  await noSymlink(target);
+  const temporary = join(dest, `.selected-release-${randomUUID()}.json`);
+  try {
+    await writeFile(temporary, JSON.stringify(release, null, 2) + '\n', {flag: 'wx'});
+    await rename(temporary, target);
+  } finally { await rm(temporary, {force: true}); }
+}
+
 export function safePath(name) {
   if (typeof name !== 'string' || !name || name.includes('\\') || /^[\/]/.test(name) || /[\x00-\x1f\x7f:]/.test(name)) throw new Error(`不安全的 ZIP 路径：${name}`);
   const parts = name.replace(/\/$/, '').split('/');
@@ -108,16 +179,16 @@ async function verifyZip(path, release) {
 
 async function download(url, output, expectedBytes) {
   if (new URL(url).protocol !== 'https:') throw new Error('下载地址必须使用 HTTPS。');
-  console.log('正在下载固定版本完整程序，首次约 48.4 MiB……');
+  console.log(`正在下载完整程序（约 ${(expectedBytes / 1024 / 1024).toFixed(1)} MiB）……`);
   const response = await fetch(url, {signal: AbortSignal.timeout(120000)});
   if (!response.ok || !response.body) throw new Error(`下载失败：HTTP ${response.status}；请检查公开 Release 的访问权限和网络。`);
   let total = 0;
   const source = Readable.fromWeb(response.body);
-  source.on('data', data => { total += data.length; if (total > expectedBytes) source.destroy(new Error('下载体积与固定版本不符。')); });
+  source.on('data', data => { total += data.length; if (total > expectedBytes) source.destroy(new Error('下载体积与发布记录不符。')); });
   await pipeline(source, createWriteStream(output, {flags: 'wx'}));
 }
 
-export async function install(dest, release, archive) {
+export async function install(dest, release, archive, {offline = false} = {}) {
   await noSymlink(dest);
   await mkdir(dest, {recursive: true});
   const version = join(dest, 'releases', release.release), product = join(version, release.folder);
@@ -141,6 +212,7 @@ export async function install(dest, release, archive) {
     if (await exists(path)) bytes = await verifyZip(path, release);
     else {
       if (archive) throw new Error(`本地 ZIP 不存在：${path}`);
+      if (offline) throw new Error('离线缓存中缺少已校验的程序 ZIP，请先联网安装。');
       await download(release.url, partial, release.bytes);
       bytes = await verifyZip(partial, release);
       await rename(partial, path);
@@ -230,14 +302,18 @@ export async function main(argv, skillDir = ROOT) {
   const values = {port: '5173', timeout: '600'};
   for (let i = 1; i < argv.length; i++) {
     if (argv[i] === '--no-open') { values.noOpen = true; continue; }
+    if (argv[i] === '--offline') { values.offline = true; continue; }
     if (!['--dest', '--port', '--timeout', '--archive'].includes(argv[i]) || !argv[i + 1] || argv[i + 1].startsWith('--')) throw new Error(`参数无效：${argv[i]}`);
     values[argv[i].slice(2)] = argv[++i];
   }
   if (!values.dest) throw new Error('请提供 --dest <独立安装目录>。');
   const dest = resolve(values.dest), port = Number(values.port), timeout = Number(values.timeout);
   if (!Number.isInteger(port) || port < 1024 || port > 65535 || !Number.isInteger(timeout) || timeout < 1 || timeout > 1800) throw new Error('端口须为 1024–65535；环境准备超时须为 1–1800 秒。');
-  const release = JSON.parse(await readFile(join(skillDir, 'release.json'), 'utf8'));
-  if (release.schema !== 1 || release.product !== 'score-motion-workbench' || !/^workbench-[a-f0-9]{8,40}$/.test(release.release) || !/^[a-f0-9]{64}$/.test(release.sha256) || !Number.isSafeInteger(release.bytes) || release.bytes <= 0 || release.bytes > 256 * 1024 * 1024 || safePath(release.folder).length !== 1) throw new Error('Skill 固定版本配置无效。');
+  const config = JSON.parse(await readFile(join(skillDir, 'release.json'), 'utf8'));
+  if (command === 'status' && config.schema === 2 && !(await exists(join(dest, 'selected-release.json')))) {
+    channel(config); result({status: 'not_installed', directory: dest, url: `http://127.0.0.1:${port}/`}); return;
+  }
+  const release = await resolveRelease(config, dest, {offline: values.offline || command === 'status'});
   const product = join(dest, 'releases', release.release, release.folder), app = join(product, 'app');
   const info = {release: release.release, sha256: release.sha256, directory: product, app, examples: join(product, '示例素材'), url: `http://127.0.0.1:${port}/`, launcher: join(product, process.platform === 'win32' ? '02_启动_Windows.cmd' : '01_启动_Mac.command')};
   if (command === 'status') {
@@ -245,7 +321,8 @@ export async function main(argv, skillDir = ROOT) {
     await verifyProduct(product);
     result({status: await probe(app, port) ? 'ready' : 'stopped', ...info}); return;
   }
-  const installed = await install(dest, release, values.archive);
+  const installed = await install(dest, release, values.archive, {offline: values.offline});
+  await rememberRelease(dest, release);
   if (command === 'install') { result({status: 'installed', reused: installed.reused, ...info}); return; }
   if (command === 'start' && await probe(app, port)) { result({status: 'ready', reused: true, ...info}); return; }
   await noSymlink(join(dest, 'cache/npm'));

@@ -8,9 +8,9 @@
 
 ## 用户版下载
 
-本页介绍当前源码。用户版 ZIP 在本次更新通过三系统自动验证后发布；Skill 使用固定版本，功能差异见 [Skill 使用说明](docs/Skill使用说明.md)。
+本页介绍当前源码。用户版 ZIP 通过三系统自动验证后发布；新版 Skill 每次启动获取最新正式版，旧 Skill 需要替换一次，详见 [Skill 使用说明](docs/Skill使用说明.md)。
 
-**想通过 AI 一句话安装？[下载乐谱可视化 Skill ZIP](https://github.com/xiaofengG0805/music-visualization/releases/download/skill-v1.0.0-7223f862/score-motion-workbench.skill.zip)，详见 [Skill 使用说明](docs/Skill使用说明.md)。** Skill 自动获取并校验固定版本的完整工具，准备环境后在本机启动；无需 GitHub 登录。
+**想通过 AI 一句话安装？[下载乐谱可视化 Skill ZIP](https://github.com/xiaofengG0805/music-visualization/releases/download/skill-latest/score-motion-workbench.skill.zip)，详见 [Skill 使用说明](docs/Skill使用说明.md)。** Skill 自动获取并校验最新通过检查的正式版完整工具，准备环境后在本机启动；无需 GitHub 登录。
 
 **[下载整理好的用户版 ZIP](https://github.com/xiaofengG0805/music-visualization/releases/latest/download/score-motion-workbench.zip)** · [GitHub 下载页](https://github.com/xiaofengG0805/music-visualization/releases/latest)
 

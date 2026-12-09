@@ -11,7 +11,7 @@ async function freePort() {
   const port = server.address().port; await new Promise(ok => server.close(ok)); return port;
 }
 function run(command, port) {
-  const child = spawn(process.execPath, [cli, command, '--dest', dest, '--port', String(port), '--no-open'], {stdio: ['ignore', 'pipe', 'pipe']});
+  const child = spawn(process.execPath, [cli, command, '--offline', '--dest', dest, '--port', String(port), '--no-open'], {stdio: ['ignore', 'pipe', 'pipe']});
   let output = '';
   child.stdout.on('data', chunk => { output += chunk; }); child.stderr.on('data', chunk => { output += chunk; });
   const finished = new Promise((ok, fail) => { child.once('error', fail); child.once('exit', code => ok({code, output})); });

@@ -1,14 +1,14 @@
 # 通过 Skill 使用乐谱可视化
 
-[下载 Skill ZIP](https://github.com/xiaofengG0805/music-visualization/releases/download/skill-v1.0.0-7223f862/score-motion-workbench.skill.zip)（约 18 KB）。
+[下载最新版 Skill ZIP](https://github.com/xiaofengG0805/music-visualization/releases/download/skill-latest/score-motion-workbench.skill.zip)。
 
 1. 把 `score-motion-workbench.skill.zip` 交给电脑上的 AI Agent，说「帮我安装这个 Skill」。
 2. 安装后说：**「使用 score-motion-workbench，帮我安装并启动乐谱可视化工作台。」**
 3. 第一次保持联网，等待程序与依赖准备完成，打开返回的本机地址。
-4. 当前下载链接中的 Skill 固定使用历史版本，需要同一版本的 XML 和 MIDI；MP3 可选。导入后生成和播放。
+4. 上传 XML 即可生成演奏与动画；MIDI 和 MP3 可选。
 5. 调整画面并录制。先用 1080p、30 fps 即可。
 
-程序无需 GitHub 登录或 API Key。Skill 约几十 KB，首次另行下载约 48.4 MiB 的完整程序及依赖。后续复用已安装版本。
+程序无需 GitHub 登录或 API Key。Skill 约几十 KB，首次另行下载约 49 MiB 的完整程序及依赖。每次联网启动查询最新正式版，同版本复用缓存，新版本单独安装，不覆盖已有修改。
 
 ## 手动安装位置
 
@@ -23,16 +23,22 @@
 
 ## 保留的功能
 
-使用固定版本的完整源程序，保留原来的界面、乐谱排版、双声部小球、微光琴谱、颜色与镜头调节、工程示例库和视频制作。没有用 AI 根据描述重新生成简化产品。
+获取并校验最新正式版的完整程序，保留界面、乐谱排版、双声部小球、微光琴谱、颜色与镜头调节、工程示例库和视频制作。没有用 AI 根据描述重新生成简化产品。
 
 浏览器、硬件和系统会影响录制能力：透明 MOV 仍需 FFmpeg；默认 HEVC 透明导出还需相应 macOS 编码支持。不能保证所有电脑导出同一格式。
 
-## 当前源码与固定版本的区别
+## 旧 Skill 需要替换一次
 
-仓库当前源码支持只上传 XML 自动演奏，并增加背景图片、角度与选色界面改进；使用方法见 [5 步上手](../使用说明.md) 和 [功能说明](../功能说明.md)。上述 Skill 下载链接及 release.json 仍固定历史版本，本次同步源码不会自动升级已安装的 Skill。需要这些新功能时，请下载自动验证后发布的最新用户版 ZIP，或运行 main 源码。
+旧的 1.0.0 Skill 固定下载历史程序，不能自动获得本次新逻辑。下载上方新版 Skill 并替换一次后，每次 install / prepare / start 查询最新通过检查的正式用户版；不追随尚未发布的 main 源码。以后正常发布程序更新，通常不必再次更换 Skill。
+
+最新正式版已包含 XML 自动演奏、背景图片、角度和选色改进；操作方法见 [5 步上手](../使用说明.md) 和 [功能说明](../功能说明.md)。
+
+网络检查失败会明确报错；需要继续使用上次成功安装的版本，可让 Agent 加 `--offline`，离线时不会声称已是最新。旧版本若仍在运行，请先关闭其启动终端，再启动新版，或选择其他端口；浏览器示例库按地址和端口区分。
 
 ## 维护
 
-Skill 只读取 `release.json` 中的固定版本及 SHA-256，不自动追随最新发布。更新主工具不会悄悄改变已分享的 Skill；需要更新 Skill 的下载配置并重新验证、打包。
+`release.json` 固定官方仓库、用户版文件名和最新正式版通道。程序版本、下载地址、大小与 SHA-256 来自 GitHub 最新正式 Release；下载后仍严格校验 ZIP 及程序清单，缺少校验信息则停止。新版本进入独立目录，旧目录不覆盖。
 
-构建 Skill：`npm run package:skill`。验证脚本：`npm run test:skill`，需先准备固定版本 ZIP 并通过 `WORKBENCH_TEST_ARCHIVE` 指定路径。包输出到 `release/score-motion-workbench.skill.zip`。
+用户包由三系统自动检查通过后发布；Skill 也经过独立三系统安装启动检查后，更新上方稳定下载入口。Skill 自身脚本或协议发生变化时，仍可能需要替换 Skill。
+
+构建 Skill：`npm run package:skill`。先安装解析出的正式版，再用 `WORKBENCH_TEST_RELEASE` 指向安装目录的 `selected-release.json`、`WORKBENCH_TEST_ARCHIVE` 指向对应 ZIP，运行 `npm run test:skill`。包输出到 `release/score-motion-workbench.skill.zip`。

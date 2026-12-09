@@ -479,6 +479,80 @@ var ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 var sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 var exists = (path) => access(path).then(() => true, () => false);
 var result = (data) => console.log("WORKBENCH_RESULT_JSON:" + JSON.stringify(data));
+function validateRelease(release) {
+  if (release.schema !== 1 || release.product !== "score-motion-workbench" || !/^workbench-[a-f0-9]{8,40}$/.test(release.release) || !/^[a-f0-9]{64}$/.test(release.sha256) || !Number.isSafeInteger(release.bytes) || release.bytes <= 0 || release.bytes > 256 * 1024 * 1024 || safePath(release.folder).length !== 1 || new URL(release.url).protocol !== "https:") {
+    throw new Error("\u7A0B\u5E8F\u7248\u672C\u6216\u6821\u9A8C\u914D\u7F6E\u65E0\u6548\u3002");
+  }
+  return release;
+}
+function channel(config) {
+  if (config.schema !== 2 || config.product !== "score-motion-workbench" || config.channel !== "latest-verified" || config.repository !== "xiaofengG0805/music-visualization" || config.asset !== "score-motion-workbench.zip" || config.folder !== "\u4E50\u8C31\u52A8\u753B\u5DE5\u4F5C\u53F0") throw new Error("Skill \u6700\u65B0\u6B63\u5F0F\u7248\u914D\u7F6E\u65E0\u6548\u3002");
+  return config;
+}
+function releaseFromGitHub(metadata, config) {
+  channel(config);
+  if (metadata.draft !== false || metadata.prerelease !== false || !/^workbench-[a-f0-9]{8,40}$/.test(metadata.tag_name)) {
+    throw new Error("\u6700\u65B0\u53D1\u5E03\u4E0D\u662F\u5DF2\u9A8C\u8BC1\u7684\u6B63\u5F0F\u7528\u6237\u7248\u3002");
+  }
+  const matches = metadata.assets?.filter((a) => a.name === config.asset) || [];
+  if (matches.length !== 1) throw new Error("\u6B63\u5F0F\u7248\u7F3A\u5C11\u552F\u4E00\u7684\u7528\u6237\u7A0B\u5E8F ZIP\u3002");
+  const asset = matches[0];
+  const expectedUrl = `https://github.com/${config.repository}/releases/download/${metadata.tag_name}/${config.asset}`;
+  if (asset.browser_download_url !== expectedUrl || !/^sha256:[a-f0-9]{64}$/.test(asset.digest || "")) {
+    throw new Error("\u6B63\u5F0F\u7248\u4E0B\u8F7D\u6765\u6E90\u6216 SHA-256 \u6821\u9A8C\u503C\u65E0\u6548\uFF0C\u5DF2\u505C\u6B62\u3002");
+  }
+  return validateRelease({
+    schema: 1,
+    product: config.product,
+    release: metadata.tag_name,
+    sourceCommit: metadata.target_commitish,
+    url: expectedUrl,
+    sha256: asset.digest.slice(7),
+    bytes: asset.size,
+    folder: config.folder
+  });
+}
+async function resolveRelease(config, dest, { offline = false, fetchImpl = fetch } = {}) {
+  if (config.schema === 1) return validateRelease(config);
+  channel(config);
+  await noSymlink(dest);
+  if (offline) {
+    await noSymlink(join(dest, "selected-release.json"));
+    const saved = JSON.parse(await readFile(join(dest, "selected-release.json"), "utf8").catch(() => {
+      throw new Error("\u6CA1\u6709\u53EF\u7528\u7684\u5DF2\u5B89\u88C5\u7248\u672C\u8BB0\u5F55\uFF0C\u8BF7\u5148\u8054\u7F51\u5B89\u88C5\u4E00\u6B21\u3002");
+    }));
+    const release = validateRelease(saved);
+    const expected = `https://github.com/${config.repository}/releases/download/${release.release}/${config.asset}`;
+    if (release.url !== expected || release.folder !== config.folder) throw new Error("\u7F13\u5B58\u7248\u672C\u6765\u6E90\u4E0E\u672C Skill \u4E0D\u7B26\u3002");
+    console.log(`\u4F7F\u7528\u5DF2\u6821\u9A8C\u7684\u672C\u5730\u7248\u672C\uFF1A${release.release}\uFF08\u672A\u68C0\u67E5\u6700\u65B0\u53D1\u5E03\uFF09\u3002`);
+    return release;
+  }
+  console.log("\u6B63\u5728\u68C0\u67E5\u6700\u65B0\u901A\u8FC7\u9A8C\u8BC1\u7684\u6B63\u5F0F\u7528\u6237\u7248\u2026\u2026");
+  try {
+    const response = await fetchImpl(`https://api.github.com/repos/${config.repository}/releases/latest`, {
+      signal: AbortSignal.timeout(15e3),
+      headers: { "Accept": "application/vnd.github+json", "User-Agent": "score-motion-workbench-skill" },
+      cache: "no-store"
+    });
+    if (!response.ok) throw new Error(`GitHub HTTP ${response.status}`);
+    const text = await response.text();
+    if (text.length > 1024 * 1024) throw new Error("\u53D1\u5E03\u4FE1\u606F\u8FC7\u5927");
+    return releaseFromGitHub(JSON.parse(text), config);
+  } catch (error) {
+    throw new Error(`\u6700\u65B0\u6B63\u5F0F\u7248\u68C0\u67E5\u5931\u8D25\uFF1A${error.message}\u3002\u5DF2\u6709\u7A0B\u5E8F\u4E0D\u4F1A\u88AB\u5220\u9664\uFF1B\u9700\u8981\u4F7F\u7528\u4E0A\u6B21\u7248\u672C\u65F6\u52A0 --offline\u3002`);
+  }
+}
+async function rememberRelease(dest, release) {
+  const target = join(dest, "selected-release.json");
+  await noSymlink(target);
+  const temporary = join(dest, `.selected-release-${randomUUID()}.json`);
+  try {
+    await writeFile(temporary, JSON.stringify(release, null, 2) + "\n", { flag: "wx" });
+    await rename(temporary, target);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
 function safePath(name) {
   if (typeof name !== "string" || !name || name.includes("\\") || /^[\/]/.test(name) || /[\x00-\x1f\x7f:]/.test(name)) throw new Error(`\u4E0D\u5B89\u5168\u7684 ZIP \u8DEF\u5F84\uFF1A${name}`);
   const parts = name.replace(/\/$/, "").split("/");
@@ -576,18 +650,18 @@ async function verifyZip(path, release) {
 }
 async function download(url, output, expectedBytes) {
   if (new URL(url).protocol !== "https:") throw new Error("\u4E0B\u8F7D\u5730\u5740\u5FC5\u987B\u4F7F\u7528 HTTPS\u3002");
-  console.log("\u6B63\u5728\u4E0B\u8F7D\u56FA\u5B9A\u7248\u672C\u5B8C\u6574\u7A0B\u5E8F\uFF0C\u9996\u6B21\u7EA6 48.4 MiB\u2026\u2026");
+  console.log(`\u6B63\u5728\u4E0B\u8F7D\u5B8C\u6574\u7A0B\u5E8F\uFF08\u7EA6 ${(expectedBytes / 1024 / 1024).toFixed(1)} MiB\uFF09\u2026\u2026`);
   const response = await fetch(url, { signal: AbortSignal.timeout(12e4) });
   if (!response.ok || !response.body) throw new Error(`\u4E0B\u8F7D\u5931\u8D25\uFF1AHTTP ${response.status}\uFF1B\u8BF7\u68C0\u67E5\u516C\u5F00 Release \u7684\u8BBF\u95EE\u6743\u9650\u548C\u7F51\u7EDC\u3002`);
   let total = 0;
   const source = Readable.fromWeb(response.body);
   source.on("data", (data) => {
     total += data.length;
-    if (total > expectedBytes) source.destroy(new Error("\u4E0B\u8F7D\u4F53\u79EF\u4E0E\u56FA\u5B9A\u7248\u672C\u4E0D\u7B26\u3002"));
+    if (total > expectedBytes) source.destroy(new Error("\u4E0B\u8F7D\u4F53\u79EF\u4E0E\u53D1\u5E03\u8BB0\u5F55\u4E0D\u7B26\u3002"));
   });
   await pipeline(source, createWriteStream(output, { flags: "wx" }));
 }
-async function install(dest, release, archive) {
+async function install(dest, release, archive, { offline = false } = {}) {
   await noSymlink(dest);
   await mkdir(dest, { recursive: true });
   const version = join(dest, "releases", release.release), product = join(version, release.folder);
@@ -615,6 +689,7 @@ async function install(dest, release, archive) {
     if (await exists(path)) bytes = await verifyZip(path, release);
     else {
       if (archive) throw new Error(`\u672C\u5730 ZIP \u4E0D\u5B58\u5728\uFF1A${path}`);
+      if (offline) throw new Error("\u79BB\u7EBF\u7F13\u5B58\u4E2D\u7F3A\u5C11\u5DF2\u6821\u9A8C\u7684\u7A0B\u5E8F ZIP\uFF0C\u8BF7\u5148\u8054\u7F51\u5B89\u88C5\u3002");
       await download(release.url, partial, release.bytes);
       bytes = await verifyZip(partial, release);
       await rename(partial, path);
@@ -725,14 +800,23 @@ async function main(argv, skillDir = ROOT) {
       values.noOpen = true;
       continue;
     }
+    if (argv[i] === "--offline") {
+      values.offline = true;
+      continue;
+    }
     if (!["--dest", "--port", "--timeout", "--archive"].includes(argv[i]) || !argv[i + 1] || argv[i + 1].startsWith("--")) throw new Error(`\u53C2\u6570\u65E0\u6548\uFF1A${argv[i]}`);
     values[argv[i].slice(2)] = argv[++i];
   }
   if (!values.dest) throw new Error("\u8BF7\u63D0\u4F9B --dest <\u72EC\u7ACB\u5B89\u88C5\u76EE\u5F55>\u3002");
   const dest = resolve(values.dest), port = Number(values.port), timeout = Number(values.timeout);
   if (!Number.isInteger(port) || port < 1024 || port > 65535 || !Number.isInteger(timeout) || timeout < 1 || timeout > 1800) throw new Error("\u7AEF\u53E3\u987B\u4E3A 1024\u201365535\uFF1B\u73AF\u5883\u51C6\u5907\u8D85\u65F6\u987B\u4E3A 1\u20131800 \u79D2\u3002");
-  const release = JSON.parse(await readFile(join(skillDir, "release.json"), "utf8"));
-  if (release.schema !== 1 || release.product !== "score-motion-workbench" || !/^workbench-[a-f0-9]{8,40}$/.test(release.release) || !/^[a-f0-9]{64}$/.test(release.sha256) || !Number.isSafeInteger(release.bytes) || release.bytes <= 0 || release.bytes > 256 * 1024 * 1024 || safePath(release.folder).length !== 1) throw new Error("Skill \u56FA\u5B9A\u7248\u672C\u914D\u7F6E\u65E0\u6548\u3002");
+  const config = JSON.parse(await readFile(join(skillDir, "release.json"), "utf8"));
+  if (command === "status" && config.schema === 2 && !await exists(join(dest, "selected-release.json"))) {
+    channel(config);
+    result({ status: "not_installed", directory: dest, url: `http://127.0.0.1:${port}/` });
+    return;
+  }
+  const release = await resolveRelease(config, dest, { offline: values.offline || command === "status" });
   const product = join(dest, "releases", release.release, release.folder), app = join(product, "app");
   const info = { release: release.release, sha256: release.sha256, directory: product, app, examples: join(product, "\u793A\u4F8B\u7D20\u6750"), url: `http://127.0.0.1:${port}/`, launcher: join(product, process.platform === "win32" ? "02_\u542F\u52A8_Windows.cmd" : "01_\u542F\u52A8_Mac.command") };
   if (command === "status") {
@@ -744,7 +828,8 @@ async function main(argv, skillDir = ROOT) {
     result({ status: await probe(app, port) ? "ready" : "stopped", ...info });
     return;
   }
-  const installed = await install(dest, release, values.archive);
+  const installed = await install(dest, release, values.archive, { offline: values.offline });
+  await rememberRelease(dest, release);
   if (command === "install") {
     result({ status: "installed", reused: installed.reused, ...info });
     return;
@@ -775,7 +860,10 @@ export {
   install,
   main,
   probe,
+  releaseFromGitHub,
+  resolveRelease,
   runBounded,
   safePath,
+  validateRelease,
   verifyProduct
 };

@@ -21,19 +21,24 @@ jobs:
           node-version: '24'
       - run: npm ci --no-audit --no-fund
       - run: npm run package:skill
-      - name: Download and install the pinned public product
+      - name: Download and install the latest verified public product
         run: node skills/score-motion-workbench/scripts/workbench.mjs install --dest .analysis/skill-ci-install
+      - name: Resolve the downloaded product paths
+        shell: bash
+        run: |
+          node --input-type=module -e 'import fs from "node:fs"; import path from "node:path"; const dest=path.resolve(".analysis/skill-ci-install"); const r=JSON.parse(fs.readFileSync(path.join(dest,"selected-release.json"),"utf8")); fs.appendFileSync(process.env.GITHUB_ENV, `WORKBENCH_TEST_ARCHIVE=${path.join(dest,"cache",r.release+".zip")}\nWORKBENCH_TEST_APP=${path.join(dest,"releases",r.release,r.folder,"app")}\n`);'
       - name: Verify ZIP safety and modification protection
         env:
-          WORKBENCH_TEST_ARCHIVE: ${{ github.workspace }}/.analysis/skill-ci-install/cache/workbench-939fefbb.zip
+          WORKBENCH_TEST_RELEASE: ${{ github.workspace }}/.analysis/skill-ci-install/selected-release.json
         run: npm run test:skill
+      - run: node --test scripts/test-skill-release.mjs
       - name: Prepare through the Mac or Linux portable runtime entry
         if: runner.os != 'Windows'
         shell: bash
         env:
           WORKBENCH_SKILL_FORCE_NODE: '1'
           WORKBENCH_SKILL_RUNTIME: ${{ github.workspace }}/.analysis/skill-node/node24
-        run: bash skills/score-motion-workbench/scripts/bootstrap.sh prepare --dest .analysis/skill-ci-install --timeout 300
+        run: bash skills/score-motion-workbench/scripts/bootstrap.sh prepare --dest .analysis/skill-ci-install --timeout 300 --offline
       - name: Prepare through the Windows portable runtime entry
         if: runner.os == 'Windows'
         shell: powershell
@@ -41,12 +46,12 @@ jobs:
           WORKBENCH_SKILL_FORCE_NODE: '1'
           WORKBENCH_SKILL_RUNTIME: ${{ github.workspace }}/.analysis/skill-node/node24
         run: |
-          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File skills/score-motion-workbench/scripts/bootstrap.ps1 prepare --dest .analysis/skill-ci-install --timeout 300
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File skills/score-motion-workbench/scripts/bootstrap.ps1 prepare --dest .analysis/skill-ci-install --timeout 300 --offline
           exit $LASTEXITCODE
       - run: node scripts/test-skill-startup.mjs .analysis/skill-ci-install
       - name: Import score and MIDI, generate animation and play in Chrome
         if: runner.os == 'Linux'
-        working-directory: .analysis/skill-ci-install/releases/workbench-939fefbb/乐谱动画工作台/app
+        working-directory: ${{ env.WORKBENCH_TEST_APP }}
         env:
           WORKBENCH_BROWSER_TEST: '1'
         run: node scripts/test-startup.mjs
@@ -73,16 +78,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          tag="skill-v1.0.0-${GITHUB_SHA:0:8}"
+          tag="skill-v1.1.0-${GITHUB_SHA:0:8}"
           cat > "$RUNNER_TEMP/skill-notes.md" <<'NOTES'
           下载 score-motion-workbench.skill.zip，交给支持本地 Skill 的电脑 Agent 安装。
 
           安装后说：使用 score-motion-workbench，帮我安装并启动乐谱可视化工作台。
 
-          Skill 自动获取并校验固定版本的完整程序；首次需联网，无需 GitHub 登录。
+          Skill 每次启动获取最新通过检查的正式用户版，并核对 SHA-256；首次需联网，无需 GitHub 登录。
+          旧 Skill 需替换一次；以后程序正常发布更新，通常无需重新分发 Skill。
+          无网络时可明确加 --offline 使用上次已校验的本地版本。
           透明 MOV 仍需本机 FFmpeg 及相应系统编码器。
           本次 Skill 已通过 Mac、Windows、Linux 的下载安装和启动检查。
           NOTES
-          gh release create "$tag" skill-download/score-motion-workbench.skill.zip \
-            --target "$GITHUB_SHA" --title '乐谱可视化 · Skill 1.0.0' \
-            --notes-file "$RUNNER_TEMP/skill-notes.md" --latest=false
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" skill-download/score-motion-workbench.skill.zip --clobber
+          else
+            gh release create "$tag" skill-download/score-motion-workbench.skill.zip \
+              --target "$GITHUB_SHA" --title '乐谱可视化 · Skill 1.1.0' \
+              --notes-file "$RUNNER_TEMP/skill-notes.md" --latest=false
+          fi
+          if gh release view skill-latest >/dev/null 2>&1; then
+            gh release upload skill-latest skill-download/score-motion-workbench.skill.zip --clobber
+            gh release edit skill-latest --notes-file "$RUNNER_TEMP/skill-notes.md" --latest=false
+          else
+            gh release create skill-latest skill-download/score-motion-workbench.skill.zip \
+              --target "$GITHUB_SHA" --title '乐谱可视化 · 最新 Skill' \
+              --notes-file "$RUNNER_TEMP/skill-notes.md" --latest=false
+          fi
