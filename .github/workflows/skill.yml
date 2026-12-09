@@ -22,6 +22,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run package:skill
       - name: Download and install the latest verified public product
+        env:
+          WORKBENCH_GITHUB_TOKEN: ${{ github.token }}
         run: node skills/score-motion-workbench/scripts/workbench.mjs install --dest .analysis/skill-ci-install
       - name: Resolve the downloaded product paths
         shell: bash

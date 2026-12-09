@@ -56,6 +56,15 @@ test('legacy pinned configurations remain supported without a network request', 
   const fetchImpl = () => {throw new Error('must not fetch');};
   assert.deepEqual(await resolveRelease(pinned, dest, {fetchImpl}), pinned);
 });
+test('optional CI authentication is scoped to the fixed release metadata endpoint', async t => {
+  const dest = await directory(t);
+  const fetchImpl = async (url, options) => {
+    assert.equal(url, 'https://api.github.com/repos/xiaofengG0805/music-visualization/releases/latest');
+    assert.equal(options.headers.Authorization, 'Bearer fixture-only');
+    return new Response(JSON.stringify(metadata()));
+  };
+  assert.equal((await resolveRelease(config, dest, {token: 'fixture-only', fetchImpl})).release, 'workbench-aaaaaaaa');
+});
 async function fixtureArchive(dir, suffix) {
   const paths = {'app/scripts/start.mjs': '// fixture only', 'app/package-lock.json': '{}',
     'app/public/soundfonts/MS-Basic.sf3': 'sound fixture', '示例素材/practice.musicxml': '<score/>',

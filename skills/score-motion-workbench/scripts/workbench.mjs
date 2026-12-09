@@ -512,7 +512,7 @@ function releaseFromGitHub(metadata, config) {
     folder: config.folder
   });
 }
-async function resolveRelease(config, dest, { offline = false, fetchImpl = fetch } = {}) {
+async function resolveRelease(config, dest, { offline = false, fetchImpl = fetch, token = process.env.WORKBENCH_GITHUB_TOKEN } = {}) {
   if (config.schema === 1) return validateRelease(config);
   channel(config);
   await noSymlink(dest);
@@ -529,9 +529,11 @@ async function resolveRelease(config, dest, { offline = false, fetchImpl = fetch
   }
   console.log("\u6B63\u5728\u68C0\u67E5\u6700\u65B0\u901A\u8FC7\u9A8C\u8BC1\u7684\u6B63\u5F0F\u7528\u6237\u7248\u2026\u2026");
   try {
+    const headers = { "Accept": "application/vnd.github+json", "User-Agent": "score-motion-workbench-skill" };
+    if (token) headers.Authorization = `Bearer ${token}`;
     const response = await fetchImpl(`https://api.github.com/repos/${config.repository}/releases/latest`, {
       signal: AbortSignal.timeout(15e3),
-      headers: { "Accept": "application/vnd.github+json", "User-Agent": "score-motion-workbench-skill" },
+      headers,
       cache: "no-store"
     });
     if (!response.ok) throw new Error(`GitHub HTTP ${response.status}`);

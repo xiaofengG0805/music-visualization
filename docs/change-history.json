@@ -5,6 +5,70 @@
   "legacy_preamble_markdown": "# 乐谱动画工作台 · 更新记录\n\n按时间倒序记录工具的功能变化、问题修复和使用方式调整，最新内容放在最前面。日期使用北京时间；同一天的不同批次分别记录。\n\n早期记录根据本地快照、GitHub 提交和已有验证结果补录。没有独立提交的本地修改按阶段汇总，阶段日期不代表其中每个功能的首次实现日期；无法核实的细节不补写成已完成事项。历史条目反映当时版本，当前功能以 [使用说明](使用说明.md) 为准。\n\n",
   "entries": [
     {
+      "id": "skill-latest-ci-rate-limit-20261209",
+      "date": "2026-12-09",
+      "title": "修正 Skill 云端版本查询限制",
+      "summary": "改善 Skill 版本检查，避免云端公共请求受限。",
+      "source": "manual",
+      "changes": [
+        "首次云端 Mac 安装在查询最新版本时收到 GitHub HTTP 403；Linux 完成真实安装、启动和浏览器导入检查。",
+        "CI 仅在固定 GitHub 发布信息接口使用 GitHub 自带的只读凭据，ZIP 下载不携带该凭据；普通用户仍可匿名使用。",
+        "补充访问限制说明和凭据作用域测试，重新生成 Skill 包。"
+      ],
+      "verification": [
+        {
+          "command": "node --test scripts/test-skill-release.mjs",
+          "result": "passed",
+          "details": "7 项测试通过，新增检查凭据只传给固定官方发布接口。"
+        },
+        {
+          "command": "npm run package:skill",
+          "result": "passed",
+          "details": "Skill ZIP 为 19903 字节、8 个文件。"
+        },
+        {
+          "command": "git diff --check",
+          "result": "passed"
+        }
+      ],
+      "limitations": [
+        "三系统发布检查将在本次提交后重新运行，未提前记作已通过。"
+      ],
+      "references": [
+        "https://github.com/xiaofengG0805/music-visualization/actions/runs/48224956080"
+      ],
+      "git_snapshot": {
+        "fingerprint": "bf172369bfdcfab935fafc8e0723c0c804d37411da9ffdd218efa6a0f2374203",
+        "files": [
+          {
+            "path": ".github/workflows/skill.yml",
+            "mode": "100644",
+            "blob_sha": "94e2d2189d0cab84cedd76341d553f3602b16c0e"
+          },
+          {
+            "path": "docs/Skill使用说明.md",
+            "mode": "100644",
+            "blob_sha": "59e1fbc03c00fb79f37f01764e71167431405a61"
+          },
+          {
+            "path": "scripts/skill-runner.mjs",
+            "mode": "100644",
+            "blob_sha": "f6c9eed5667479df5699fa6c28d87fd397d2ab6d"
+          },
+          {
+            "path": "scripts/test-skill-release.mjs",
+            "mode": "100644",
+            "blob_sha": "2f254edeb7616a5398a560171ac5b229eedb28c3"
+          },
+          {
+            "path": "skills/score-motion-workbench/scripts/workbench.mjs",
+            "mode": "100644",
+            "blob_sha": "46361da1bb6a0e65e6ffbfe9b5b56b9385367c55"
+          }
+        ]
+      }
+    },
+    {
       "id": "skill-latest-channel-20261209",
       "date": "2026-12-09",
       "title": "Skill 获取最新正式版",

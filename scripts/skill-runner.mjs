@@ -45,7 +45,7 @@ export function releaseFromGitHub(metadata, config) {
     sourceCommit: metadata.target_commitish, url: expectedUrl, sha256: asset.digest.slice(7), bytes: asset.size, folder: config.folder});
 }
 
-export async function resolveRelease(config, dest, {offline = false, fetchImpl = fetch} = {}) {
+export async function resolveRelease(config, dest, {offline = false, fetchImpl = fetch, token = process.env.WORKBENCH_GITHUB_TOKEN} = {}) {
   if (config.schema === 1) return validateRelease(config); // Existing pinned Skills remain supported.
   channel(config);
   await noSymlink(dest);
@@ -62,8 +62,11 @@ export async function resolveRelease(config, dest, {offline = false, fetchImpl =
   }
   console.log('正在检查最新通过验证的正式用户版……');
   try {
+    const headers = {'Accept': 'application/vnd.github+json', 'User-Agent': 'score-motion-workbench-skill'};
+    // Optional CI credential is sent only to this fixed official API URL, never to ZIP redirects.
+    if (token) headers.Authorization = `Bearer ${token}`;
     const response = await fetchImpl(`https://api.github.com/repos/${config.repository}/releases/latest`, {
-      signal: AbortSignal.timeout(15000), headers: {'Accept': 'application/vnd.github+json', 'User-Agent': 'score-motion-workbench-skill'}, cache: 'no-store',
+      signal: AbortSignal.timeout(15000), headers, cache: 'no-store',
     });
     if (!response.ok) throw new Error(`GitHub HTTP ${response.status}`);
     const text = await response.text();
