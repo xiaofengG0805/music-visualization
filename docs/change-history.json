@@ -5,6 +5,35 @@
   "legacy_preamble_markdown": "# 乐谱动画工作台 · 更新记录\n\n按时间倒序记录工具的功能变化、问题修复和使用方式调整，最新内容放在最前面。日期使用北京时间；同一天的不同批次分别记录。\n\n早期记录根据本地快照、GitHub 提交和已有验证结果补录。没有独立提交的本地修改按阶段汇总，阶段日期不代表其中每个功能的首次实现日期；无法核实的细节不补写成已完成事项。历史条目反映当时版本，当前功能以 [使用说明](使用说明.md) 为准。\n\n",
   "entries": [
     {
+      "id": "skill-release-display-name-20261209",
+      "date": "2026-12-09",
+      "title": "统一 Skill 发布页名称",
+      "summary": "Skill 发布页也统一使用“音乐可视化”。",
+      "source": "manual",
+      "changes": [
+        "稳定 Skill 发布入口更新时同步更新显示标题，补齐已存在发布页仍沿用旧标题的情况。"
+      ],
+      "verification": [
+        {
+          "result": "passed",
+          "details": "核对发布流程的新建和更新分支均指定音乐可视化名称。"
+        }
+      ],
+      "limitations": [
+        "云端发布任务完成后生效。"
+      ],
+      "git_snapshot": {
+        "fingerprint": "2e69b6a3dc422fdbb8c7d1e681d2482b42781f57026ec85d8af8460825ff20a7",
+        "files": [
+          {
+            "path": ".github/workflows/skill.yml",
+            "mode": "100644",
+            "blob_sha": "a303c565ccff21e328c6fe614bbe2b5b67547763"
+          }
+        ]
+      }
+    },
+    {
       "id": "unify-music-visualization-names-20261209",
       "date": "2026-12-09",
       "title": "补齐统一显示名称",

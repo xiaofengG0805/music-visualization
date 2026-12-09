@@ -101,7 +101,7 @@ jobs:
           fi
           if gh release view skill-latest >/dev/null 2>&1; then
             gh release upload skill-latest skill-download/score-motion-workbench.skill.zip --clobber
-            gh release edit skill-latest --notes-file "$RUNNER_TEMP/skill-notes.md" --latest=false
+            gh release edit skill-latest --title '音乐可视化 · 最新 Skill' --notes-file "$RUNNER_TEMP/skill-notes.md" --latest=false
           else
             gh release create skill-latest skill-download/score-motion-workbench.skill.zip \
               --target "$GITHUB_SHA" --title '音乐可视化 · 最新 Skill' \
