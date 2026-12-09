@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": {"node": "^22.12.0 || >=24.0.0"},
+  "engines": {
+    "node": "^22.12.0 || >=24.0.0"
+  },
   "scripts": {
     "start": "node scripts/start.mjs",
     "setup": "node scripts/start.mjs --check",
@@ -15,7 +17,12 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest",
     "test:serpentine": "node scripts/test-serpentine-layout.mjs",
-    "test:lyrics": "node scripts/test-lyric-layout.mjs"
+    "test:lyrics": "node scripts/test-lyric-layout.mjs",
+    "prepare": "node scripts/changelog.mjs install --if-git",
+    "changelog:update": "node scripts/changelog.mjs update",
+    "changelog:check": "node scripts/changelog.mjs check",
+    "changelog:install": "node scripts/changelog.mjs install",
+    "test:changelog": "node --test scripts/test-changelog.mjs"
   },
   "dependencies": {
     "@tonejs/midi": "2.0.28",

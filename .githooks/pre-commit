@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+root=$(git rev-parse --show-toplevel)
+if command -v node >/dev/null 2>&1; then
+  exec node "$root/scripts/changelog.mjs" prepare
+elif [ -x "$root/.runtime/node/bin/node" ]; then
+  exec "$root/.runtime/node/bin/node" "$root/scripts/changelog.mjs" prepare
+elif [ -x "$root/.runtime/node/node.exe" ]; then
+  exec "$root/.runtime/node/node.exe" "$root/scripts/changelog.mjs" prepare
+fi
+echo '无法更新记录：未找到 Node.js，请先启动工作台准备环境。' >&2
+exit 1

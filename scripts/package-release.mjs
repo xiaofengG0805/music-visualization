@@ -44,10 +44,12 @@ for (const name of ['使用说明.md', '功能说明.md', 'START_HERE.md', '更�
   files[prefix + path] = [bytes, {os: 3, attrs: (0o100644 << 16) >>> 0, level: 6}];
   manifest.push({path, sha256: createHash('sha256').update(bytes).digest('hex'), mode: 0o100644});
 }
+await add('docs/change-history.json', 'app/docs/change-history.json');
+await add('更新记录.md', 'app/更新记录.md');
 for (const name of ['practice.musicxml', 'practice.mid', 'practice.mxl']) await add(`examples/${name}`, `示例素材/${name}`);
-// Changelog entries can link to supporting Markdown documents.
+// Human changelog links to its structured history; keep both in the user help folder.
 for (const name of await readdir(join(root, 'docs'))) {
-  if (name.endsWith('.md')) await add(`docs/${name}`, `使用帮助/docs/${name}`);
+  if (name.endsWith('.md') || name === 'change-history.json') await add(`docs/${name}`, `使用帮助/docs/${name}`);
 }
 const metadata = new TextEncoder().encode(JSON.stringify({format: 1, files: manifest}, null, 2));
 files[prefix + 'app/package-manifest.json'] = [metadata, {os: 3, attrs: (0o100644 << 16) >>> 0, level: 6}];
