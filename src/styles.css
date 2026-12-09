@@ -1,6 +1,6 @@
 /* ==========================================================================
-   谱面工坊 · SCORE MOTION STUDIO
-   设计基调：黑白画廊 (Monochrome Gallery)
+   音乐可视化 · music visualization
+   设计基调：黑白配色 (Monochrome Gallery)
    布局规范：视口优先 (Viewport-First) · 3D 画布为主核心 · 紧凑控制台
    ========================================================================== */
 
@@ -1342,7 +1342,7 @@ button[title]:hover::after {
   background-color: transparent;
 }
 
-/* 黑白画廊 · 品牌入口与空白展台 */
+/* 音乐可视化 · 品牌入口与空白展台 */
 .gallery-brand { display: flex; align-items: center; gap: 10px; flex: none; }
 .gallery-monogram { display: grid; place-items: center; color: var(--text-primary); }
 .gallery-wordmark { display: grid; gap: 3px; }

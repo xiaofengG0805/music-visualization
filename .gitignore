@@ -2,6 +2,8 @@ node_modules/
 .runtime/
 dist/
 release/
+/score-motion-workbench.skill.zip
+/music-visualization.skill.zip
 *.tsbuildinfo
 .analysis/
 examples/summer-local/

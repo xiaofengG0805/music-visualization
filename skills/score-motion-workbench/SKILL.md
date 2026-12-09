@@ -1,11 +1,11 @@
 ---
 name: score-motion-workbench
-description: 安装、启动和使用乐谱可视化工作台，将 MusicXML 与可选 MIDI、MP3 制成小球随乐谱跳动的动画，并在本机录制视频。获取并校验最新正式版完整程序，无需 AI 重新编写产品。
+description: 安装、启动和使用音乐可视化，将 MusicXML 与可选 MIDI、MP3 制成小球随乐谱跳动的动画，并在本机录制视频。获取并校验最新正式版完整程序，无需 AI 重新编写产品。
 metadata:
   version: "1.1.0"
 ---
 
-# 乐谱可视化工作台
+# 音乐可视化 · music visualization
 
 还原完整电脑工具，包括界面、谱面排版、双声部小球、微光效果、参数调节、项目保存和视频制作。[release.json](release.json) 固定官方仓库与正式版通道；每次 install / prepare / start 查询最新用户版，按 GitHub Release 的 SHA-256 与大小校验。首次联网下载约 49 MiB，另需运行环境（缺少兼容 Node.js 时）及 npm 依赖。无需 GitHub 登录、API Key 或小红书接口。
 

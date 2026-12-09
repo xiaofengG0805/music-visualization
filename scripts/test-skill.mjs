@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
-import {test} from 'node:test';
+import {test, after} from 'node:test';
 import {createHash} from 'node:crypto';
-import {mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, readdir, rm, writeFile, realpath} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {zipSync, strToU8} from 'fflate';
 import {safePath, inspectArchive, extractArchive, install, verifyProduct, runBounded} from './skill-runner.mjs';
 
-const tempRoot = resolve('.analysis/skill-tests');
-await mkdir(tempRoot, {recursive: true});
-const temp = await mkdtemp(join(tempRoot, 'test-'));
+const temp = await mkdtemp(join(await realpath(tmpdir()), 'score-skill-tests-'));
+after(() => rm(temp, {recursive: true, force: true}));
 const release = JSON.parse(await readFile(process.env.WORKBENCH_TEST_RELEASE || '.analysis/skill-ci-install/selected-release.json', 'utf8'));
 const archive = resolve(process.env.WORKBENCH_TEST_ARCHIVE || `.analysis/skill-ci-install/cache/${release.release}.zip`);
 const zip = entries => zipSync(Object.fromEntries(Object.entries(entries).map(([name, value]) => [name, strToU8(value)])));
@@ -75,4 +75,3 @@ test('a hung setup command is terminated by its timeout', async () => {
   assert.ok(Date.now() - started < 5000);
 });
 
-process.once('exit', () => console.log(`Test workspace: ${temp}`));

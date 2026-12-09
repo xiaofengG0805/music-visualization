@@ -1,4 +1,4 @@
 interface:
-  display_name: "乐谱可视化工作台"
-  short_description: "自动下载并启动完整乐谱可视化工具，支持谱面动画、画面调节与本机视频制作"
-  default_prompt: "使用 $score-motion-workbench 帮我安装并启动乐谱可视化工作台。"
+  display_name: "音乐可视化"
+  short_description: "自动下载并启动音乐可视化，支持谱面动画、画面调节与本机视频制作"
+  default_prompt: "使用 $score-motion-workbench 帮我安装并启动音乐可视化。"

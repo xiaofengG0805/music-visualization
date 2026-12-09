@@ -84,7 +84,7 @@ async function main() {
   });
   try { await server.listen(); }
   catch (error) { await server.close(); throw error; }
-  console.log(`\n乐谱动画工作台已启动：${url}\n请保留此窗口，关闭窗口或按 Ctrl+C 停止服务。\n`);
+  console.log(`\n音乐可视化已启动：${url}\n请保留此窗口，关闭窗口或按 Ctrl+C 停止服务。\n`);
   openBrowser();
   let stopping = false;
   const stop = async () => { if (stopping) return; stopping = true; await server.close(); process.exit(0); };

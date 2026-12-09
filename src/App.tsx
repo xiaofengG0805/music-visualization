@@ -859,7 +859,7 @@ export default function App() {
               </div>
               <div className="gallery-wordmark">
                 <h1>音乐可视化</h1>
-                <span>Music Visualization</span>
+                <span>music visualization</span>
               </div>
             </div>
             <div className="workspace-actions">

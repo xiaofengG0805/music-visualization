@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Run the checks before replacing the existing local workbench on port 5173.
-cd -- "${0:A:h}" || exit 1
+cd -- "${0:A:h}/../.." || exit 1
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 stop_with_error() {

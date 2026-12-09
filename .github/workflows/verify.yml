@@ -147,6 +147,6 @@ jobs:
             gh release upload "$tag" user-download/score-motion-workbench.zip --clobber
           else
             gh release create "$tag" user-download/score-motion-workbench.zip \
-              --target "$GITHUB_SHA" --title '乐谱动画工作台 · 用户版' \
+              --target "$GITHUB_SHA" --title '音乐可视化 · 用户版' \
               --notes-file "$RUNNER_TEMP/release-notes.md" --latest
           fi

@@ -84,7 +84,7 @@ jobs:
           cat > "$RUNNER_TEMP/skill-notes.md" <<'NOTES'
           下载 score-motion-workbench.skill.zip，交给支持本地 Skill 的电脑 Agent 安装。
 
-          安装后说：使用 score-motion-workbench，帮我安装并启动乐谱可视化工作台。
+          安装后说：使用 score-motion-workbench，帮我安装并启动音乐可视化。
 
           Skill 每次启动获取最新通过检查的正式用户版，并核对 SHA-256；首次需联网，无需 GitHub 登录。
           旧 Skill 需替换一次；以后程序正常发布更新，通常无需重新分发 Skill。
@@ -96,7 +96,7 @@ jobs:
             gh release upload "$tag" skill-download/score-motion-workbench.skill.zip --clobber
           else
             gh release create "$tag" skill-download/score-motion-workbench.skill.zip \
-              --target "$GITHUB_SHA" --title '乐谱可视化 · Skill 1.1.0' \
+              --target "$GITHUB_SHA" --title '音乐可视化 · Skill 1.1.0' \
               --notes-file "$RUNNER_TEMP/skill-notes.md" --latest=false
           fi
           if gh release view skill-latest >/dev/null 2>&1; then
@@ -104,6 +104,6 @@ jobs:
             gh release edit skill-latest --notes-file "$RUNNER_TEMP/skill-notes.md" --latest=false
           else
             gh release create skill-latest skill-download/score-motion-workbench.skill.zip \
-              --target "$GITHUB_SHA" --title '乐谱可视化 · 最新 Skill' \
+              --target "$GITHUB_SHA" --title '音乐可视化 · 最新 Skill' \
               --notes-file "$RUNNER_TEMP/skill-notes.md" --latest=false
           fi

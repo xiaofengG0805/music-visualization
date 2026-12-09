@@ -1,7 +1,7 @@
 #!/bin/zsh
 # One-time migration: one working directory, one desktop entry, one server.
 set -eu
-project_root="${0:A:h}"
+project_root="${0:A:h:h:h}"
 legacy_root="$HOME/.codex/.chatgpt-projects/g-p-69ec3093500881919d1612bca00f8593/note-playback-animation"
 desktop_launcher="$HOME/Desktop/音符动画工作台.command"
 desktop_temp=''

@@ -4,7 +4,7 @@ import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {resolve} from 'node:path';
 
-const dest = resolve(process.argv[2] || '.analysis/skill-first-install');
+const dest = resolve(process.argv[2] || '.analysis/skill-ci-install');
 const cli = resolve('skills/score-motion-workbench/scripts/workbench.mjs');
 async function freePort() {
   const server = createServer(); server.listen(0, '127.0.0.1'); await once(server, 'listening');

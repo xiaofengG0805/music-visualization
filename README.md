@@ -1,4 +1,4 @@
-# 音乐可视化 · Music Visualization
+# 音乐可视化 · music visualization
 
 将 MusicXML / MXL 乐谱导入浏览器，自动生成演奏声音和五线谱小球动画，并录制带声音的视频。可选添加 MP3 或已有 MIDI。
 
@@ -10,7 +10,7 @@
 
 本页介绍当前源码。用户版 ZIP 通过三系统自动验证后发布；新版 Skill 每次启动获取最新正式版，旧 Skill 需要替换一次，详见 [Skill 使用说明](docs/Skill使用说明.md)。
 
-**想通过 AI 一句话安装？[下载乐谱可视化 Skill ZIP](https://github.com/xiaofengG0805/music-visualization/releases/download/skill-latest/score-motion-workbench.skill.zip)，详见 [Skill 使用说明](docs/Skill使用说明.md)。** Skill 自动获取并校验最新通过检查的正式版完整工具，准备环境后在本机启动；无需 GitHub 登录。
+**想通过 AI 一句话安装？[下载音乐可视化 Skill ZIP](https://github.com/xiaofengG0805/music-visualization/releases/download/skill-latest/score-motion-workbench.skill.zip)，详见 [Skill 使用说明](docs/Skill使用说明.md)。** Skill 自动获取并校验最新通过检查的正式版完整工具，准备环境后在本机启动；无需 GitHub 登录。
 
 **[下载整理好的用户版 ZIP](https://github.com/xiaofengG0805/music-visualization/releases/latest/download/score-motion-workbench.zip)** · [GitHub 下载页](https://github.com/xiaofengG0805/music-visualization/releases/latest)
 
@@ -70,7 +70,21 @@ npm start
 
 默认地址为 <http://127.0.0.1:5173/>，仅本机可访问。端口被其他应用占用时不会强制关闭该应用；可先退出原服务，或使用 `npm start -- --port 5175`。
 
-原有 `启动音符动画.command` / `桌面启动工作台.command` 入口继续保留，兼容本机已有桌面快捷方式。`统一为最新版.command` 是原作者本机的旧目录迁移脚本，普通下载用户无需运行。
+原有 `启动音符动画.command` / `桌面启动工作台.command` 入口继续保留，兼容本机已有桌面快捷方式。旧目录迁移和检查后重启脚本统一放在 `scripts/maintenance/`，普通下载用户无需运行。
+
+## 项目目录怎么找
+
+| 内容 | 位置 |
+| --- | --- |
+| 可直接分享的新版 Skill | 根目录的 `music-visualization.skill.zip`，本地保留，不重复提交二进制 |
+| Skill 源文件 | `skills/score-motion-workbench/` |
+| 程序源码与素材 | `src/`、`public/`、`examples/` |
+| 新手与功能说明 | 根目录的使用说明、功能说明与 START_HERE |
+| 详细记录、回归报告与设计资料 | `docs/`；早期设计和实现计划见 [开发资料](docs/development/README.md) |
+| 程序脚本与维护工具 | `scripts/`、`scripts/maintenance/` |
+| 自动生成的发布包 | `release/` |
+
+本机旧下载测试和开发试验资料放到外层 `归档/`，主项目位置保持不变。新增 Skill 安装保护测试使用系统临时目录并在结束后清理；当前可复用的安装检查环境仍在 `.analysis/skill-ci-install/`。
 
 ## 操作方式
 
